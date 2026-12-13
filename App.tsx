@@ -605,7 +605,7 @@ function FitnessProApp() {
     <Text style={styles.muted}>{language==="ar"?"إعادة الضبط تحذف سجل القياسات فقط ولا تغيّر الوزن في الملف الشخصي.":language==="fr"?"La réinitialisation efface uniquement l’historique, pas le poids du profil.":"Reset clears measurement history only; your Profile weight is kept."}</Text>
   </Card>
 </ScrollView>}
-{tab === "activity" && <ActivityTracker language={language} weightKg={Number(profile.weight) || 0} stepsEnabled={stepsEnabled} setStepsEnabled={setStepsEnabled}/>}
+{tab === "activity" && <ActivityTracker language={language} weightKg={Number(profile.weight) || 0} heightCm={Number(profile.height) || 0} stepsEnabled={stepsEnabled} setStepsEnabled={setStepsEnabled}/>}
 {tab === "challenges" && <ChallengeTracker language={language}/>}
 {tab === "goals" && <ScrollView contentContainerStyle={styles.content}>
   <View style={[styles.dashboardIntro,{backgroundColor:"transparent"}]}><View style={styles.todayPill}><View style={styles.liveDot}/><Text style={styles.todayPillText}>DANAT / WELLNESS</Text></View><Text style={[styles.pageTitle,{color:"#FFFFFF"}]}>{language==="ar"?"أهدافك":language==="fr"?"Vos objectifs":"Your Goals"}</Text><Text style={[styles.introNote,{color:"#FFFFFF"}]}>{language==="ar"?"حدد أهدافك الشخصية واحفظها في ملفك.":language==="fr"?"Définissez et enregistrez vos objectifs.":"Set and save your personal fitness targets."}</Text></View>
@@ -803,7 +803,7 @@ function FitnessProApp() {
     </SafeAreaView>  );
 }
 
-function ActivityTracker({language,weightKg,stepsEnabled,setStepsEnabled}:{language:Language;weightKg:number;stepsEnabled:boolean;setStepsEnabled:(enabled:boolean)=>void}) {
+function ActivityTracker({language,weightKg,heightCm,stepsEnabled,setStepsEnabled}:{language:Language;weightKg:number;heightCm:number;stepsEnabled:boolean;setStepsEnabled:(enabled:boolean)=>void}) {
  const ar=language==="ar",fr=language==="fr";
  const [logs,setLogs]=useState<Awaited<ReturnType<typeof getActivityLogs>>>([]);
  const [kind,setKind]=useState("Walking"),[duration,setDuration]=useState("");
@@ -815,6 +815,8 @@ function ActivityTracker({language,weightKg,stepsEnabled,setStepsEnabled}:{langu
  const mins=Number(duration);
  const estimatedCalories=weightKg>0&&Number.isFinite(mins)&&mins>0
    ? Math.round((metValues[kind]*3.5*weightKg/200)*mins) : null;
+ const stepCalories=steps!==null&&weightKg>0&&heightCm>0
+   ? Math.round(0.5*weightKg*(steps*(heightCm*0.414/100)/1000)) : null;
  const refresh=async()=>{setLogs(await getActivityLogs());setLoading(false);};
  const refreshSteps=async()=>{
   setStepsLoading(true);setStepsMessage("");
@@ -861,12 +863,18 @@ function ActivityTracker({language,weightKg,stepsEnabled,setStepsEnabled}:{langu
   </View>
   <Card>
    <Text style={styles.cardTitle}>{ar?"الخطوات اليومية التلقائية":fr?"PAS QUOTIDIENS AUTOMATIQUES":"AUTOMATIC DAILY STEPS"}</Text>
-   <Text style={styles.muted}>{ar?"اقرأ إجمالي خطوات اليوم من Apple Health أو Health Connect. تُستخدم الخطوات لعرض تقدم نشاطك فقط، ولا تُرسل إلى Firebase أو AdMob أو شركاء الإعلانات.":fr?"Lisez le total des pas du jour depuis Apple Health ou Health Connect. Ces données servent uniquement à afficher votre activité et ne sont envoyées ni à Firebase, ni à AdMob, ni à des partenaires publicitaires.":"Read today's step total from Apple Health or Health Connect. Step data is used only to show your activity progress; it is not sent to Firebase, AdMob or advertising partners."}</Text>
+   <Text style={styles.muted}>{ar?"اقرأ إجمالي خطوات اليوم من Apple Health أو Health Connect. يُحسب تقدير السعرات محلياً باستخدام الخطوات والطول والوزن، ولا تُرسل بيانات الصحة أو التقديرات إلى Firebase أو AdMob أو شركاء الإعلانات.":fr?"Lisez le total des pas du jour depuis Apple Health ou Health Connect. Les calories sont estimées localement à partir des pas, de la taille et du poids ; les données de santé et estimations ne sont envoyées ni à Firebase, ni à AdMob, ni à des partenaires publicitaires.":"Read today's step total from Apple Health or Health Connect. Calories are estimated locally from steps, height and weight; health data and estimates are not sent to Firebase, AdMob or advertising partners."}</Text>
    {stepsEnabled?(
     <View style={{backgroundColor:"#EAF4FF",borderRadius:14,padding:16,marginTop:12}}>
      <Text style={{color:"#23466C",fontSize:13,fontWeight:"800"}}>{ar?"خطوات اليوم":fr?"PAS AUJOURD’HUI":"STEPS TODAY"}</Text>
      <Text style={{color:"#0875D1",fontSize:34,fontWeight:"900",marginTop:4}}>{steps===null?"—":steps.toLocaleString(language==="ar"?"ar":language==="fr"?"fr-FR":"en-US")}</Text>
-     <Pressable onPress={()=>void refreshSteps()} disabled={stepsLoading} style={{alignSelf:"flex-start",marginTop:8,paddingVertical:8,paddingHorizontal:12,backgroundColor:"#D7EAFE",borderRadius:9}}>
+     <View style={{marginTop:12,paddingTop:12,borderTopWidth:1,borderTopColor:"#C8DFF5"}}>
+      <Text style={{color:"#23466C",fontSize:12,fontWeight:"800"}}>{ar?"السعرات المقدّرة من المشي":fr?"CALORIES ESTIMÉES DE LA MARCHE":"ESTIMATED WALKING CALORIES"}</Text>
+      <Text style={{color:"#0875D1",fontSize:27,fontWeight:"900",marginTop:3}}>{stepCalories===null?"—":stepCalories+" kcal"}</Text>
+      <Text style={{color:"#526B85",fontSize:11,marginTop:3}}>{ar?"تقدير تقريبي يعتمد على خطواتك وطولك ووزنك المحفوظ.":fr?"Estimation approximative basée sur vos pas, votre taille et votre poids enregistré.":"Approximate estimate based on your steps, height and saved weight."}</Text>
+      {(weightKg<=0||heightCm<=0)&&<Text style={{color:"#9A5A00",fontSize:11,marginTop:5}}>{ar?"أضف طولك ووزنك في الملف الشخصي لحساب السعرات.":fr?"Ajoutez votre taille et votre poids dans le profil pour estimer les calories.":"Add your height and weight in Profile to estimate calories."}</Text>}
+     </View>
+     <Pressable onPress={()=>void refreshSteps()} disabled={stepsLoading} style={{alignSelf:"flex-start",marginTop:10,paddingVertical:8,paddingHorizontal:12,backgroundColor:"#D7EAFE",borderRadius:9}}>
       <Text style={{color:"#174A7B",fontWeight:"800"}}>{stepsLoading?(ar?"جارٍ التحديث…":fr?"Actualisation…":"Refreshing…"):(ar?"تحديث الخطوات":fr?"Actualiser les pas":"Refresh steps")}</Text>
      </Pressable>
     </View>
