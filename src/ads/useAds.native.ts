@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import mobileAds, { AdsConsent, AdEventType, InterstitialAd, TestIds } from "react-native-google-mobile-ads";
+import { getTrackingPermissionsAsync, requestTrackingPermissionsAsync } from "expo-tracking-transparency";
 
 const useTestAds = __DEV__ || process.env.EXPO_PUBLIC_ADMOB_USE_TEST_ADS === "true";
 const interstitialId = useTestAds ? TestIds.INTERSTITIAL : Platform.OS === "ios"
@@ -67,6 +68,20 @@ export default function useAds() {
         if (!active) return;
         setPrivacyOptionsRequired(consentInfo.privacyOptionsRequirementStatus === "REQUIRED");
         if (!consentInfo.canRequestAds || initializationStarted) return;
+        // Ask for Apple's ATT authorization before initializing Google Mobile Ads.
+        // UMP consent is gathered first; ATT is a separate iOS system permission.
+        if (Platform.OS === "ios") {
+          try {
+            const trackingPermission = await getTrackingPermissionsAsync();
+            if (trackingPermission.status === "undetermined") {
+              await requestTrackingPermissionsAsync();
+            }
+          } catch (trackingError) {
+            // If ATT cannot be presented, continue with ads without assuming permission.
+            console.warn("Could not request App Tracking Transparency permission", trackingError);
+          }
+        }
+        if (!active) return;
         initializationStarted = true;
 
         await mobileAds().initialize();
@@ -140,7 +155,6 @@ export default function useAds() {
       await initializeAdsIfAllowed();
     };
 
-    void initializeAdsIfAllowed();
     void gatherAndInitialize();
     const unsubscribeNetwork = NetInfo.addEventListener(state => {
       if (state.isInternetReachable === true) void gatherAndInitialize();
