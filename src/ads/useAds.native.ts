@@ -146,13 +146,15 @@ export default function useAds() {
       if (!active || consentRefreshInFlight) return;
       consentRefreshInFlight = true;
       try {
-        await AdsConsent.gatherConsent();
-      } catch (error) {
-        console.warn("AdMob consent refresh failed; checking the previous consent decision", error);
+        try {
+          await AdsConsent.gatherConsent();
+        } catch (error) {
+          console.warn("AdMob consent refresh failed; checking the previous consent decision", error);
+        }
+        await initializeAdsIfAllowed();
       } finally {
         consentRefreshInFlight = false;
       }
-      await initializeAdsIfAllowed();
     };
 
     void gatherAndInitialize();
