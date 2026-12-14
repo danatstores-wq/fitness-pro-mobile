@@ -11,7 +11,8 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.danat.fitnesspro",
       "infoPlist": {
-        "NSCameraUsageDescription": "Fitness Pro uses the camera to scan packaged food barcodes and retrieve nutrition information."
+        "NSCameraUsageDescription": "Fitness Pro uses the camera to scan packaged food barcodes and retrieve nutrition information.",
+        "NSUserTrackingUsageDescription": "Fitness Pro uses device identifiers to measure advertising performance and support ad delivery."
       },
       "buildNumber": "1",
       "privacyManifests": {
