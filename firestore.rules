@@ -30,7 +30,8 @@ service cloud.firestore {
         && request.resource.data.acceptedAt == request.time;
 
       allow get, list: if request.auth != null && request.auth.uid == userId;
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
     // A signed-in user may submit one account-deletion request for their own account.
@@ -45,8 +46,8 @@ service cloud.firestore {
         && request.resource.data.requestedAt == request.time
         && request.resource.data.status == "pending";
 
-      allow get: if request.auth != null && request.auth.uid == userId;
-      allow list, update, delete: if false;
+      allow get, delete: if request.auth != null && request.auth.uid == userId;
+      allow list, create, update: if false;
     }
 
     // Deny all other cloud data access until a collection has explicit rules.
