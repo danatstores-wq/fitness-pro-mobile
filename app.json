@@ -62,6 +62,7 @@
     },
     "plugins": [
       "expo-system-ui",
+      "./plugins/with-ios-deployment-target",
       "./plugins/with-workmanager-version",
       [
         "@appeeky/expo-healthkit",
