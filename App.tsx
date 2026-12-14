@@ -18,7 +18,7 @@ import { USDA_FOUNDATION_FOODS } from "./src/data/usda-foundation-foods";
 import { loadFnddsFoods } from "./src/data/load-fndds-foods";
 import { addActivityLog, deleteActivityLog, deleteActivityLogsForDay, getActivityLogs, getChallengeCheckins, toggleChallengeCheckin } from "./src/storage/database";
 import AuthGateModal from "./src/components/AuthGateModal";
-import { firebaseAuthConfigured, observeAuthState, registerWithEmail, resendVerificationEmail, refreshEmailVerification, sendPasswordReset, signInWithEmail, signOutUser, requestAccountDeletion } from "./src/firebase/auth";
+import { firebaseAuthConfigured, observeAuthState, registerWithEmail, resendVerificationEmail, refreshEmailVerification, sendPasswordReset, signInWithEmail, signOutUser, deleteAccount } from "./src/firebase/auth";
 import AdBanner from "./src/ads/AdBanner";
 import useAds from "./src/ads/useAds";
 
@@ -105,7 +105,9 @@ function FitnessProApp() {
   const [authBusy, setAuthBusy] = useState(false);
   const [signOutConfirmVisible, setSignOutConfirmVisible] = useState(false);
   const [signOutBusy, setSignOutBusy] = useState(false);
-  const [deleteRequestBusy, setDeleteRequestBusy] = useState(false);
+  const [deleteAccountBusy, setDeleteAccountBusy] = useState(false);
+  const [deletePasswordVisible, setDeletePasswordVisible] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
   const { ready: adsReady, showInterstitial, privacyOptionsRequired, showPrivacyOptions } = useAds();
   const networkState = useNetInfo();
   const isInternetReachable = networkState.isInternetReachable;
@@ -350,69 +352,61 @@ function FitnessProApp() {
     if (nextTab === "diary") openFeatureWithAd(() => setTab(nextTab));
     else setTab(nextTab);
   });
-  const confirmAccountDeletionRequest = () => {
-    const title = language === "ar" ? "طلب حذف الحساب" : language === "fr" ? "Demander la suppression du compte" : "Request account deletion";
+  const confirmAccountDeletion = () => {
+    const title = language === "ar" ? "حذف الحساب نهائياً" : language === "fr" ? "Supprimer définitivement le compte" : "Permanently delete account";
     const message = language === "ar"
-      ? "سيتم إرسال طلب حذف حسابك إلى DANAT ثم تسجيل خروجك. وسيتم حذف ملفك المحلي والسجل الغذائي والأطعمة المضافة والممسوحة والقياسات والأهداف والخطط والتذكيرات وسجلات النشاط وتسجيلات التحديات والصورة من هذا الجهاز. لا يمكن التراجع عن ذلك."
+      ? "سيتم حذف حساب Firebase وسجل الموافقة على الشروط، كما سيتم مسح بيانات اللياقة المخزنة على هذا الجهاز. لا يمكن التراجع عن هذا الإجراء."
       : language === "fr"
-        ? "Votre demande sera envoyée à DANAT, puis vous serez déconnecté. Le profil local, le journal alimentaire, les aliments ajoutés ou scannés, les mesures, les objectifs, les plans, les rappels, les activités, les participations aux défis et la photo seront effacés de cet appareil. Cette action est irréversible."
-        : "Your request will be sent to DANAT and you will be signed out. Your local profile, food diary, custom and scanned foods, measurements, goals, meal plans, reminders, activity logs, challenge check-ins and profile photo will also be erased from this device. This cannot be undone.";
-    const submit = () => void performAccountDeletionRequest();
+        ? "Votre compte Firebase et votre preuve d’acceptation des conditions seront supprimés. Les données fitness enregistrées sur cet appareil seront également effacées. Cette action est irréversible."
+        : "Your Firebase account and policy-acceptance record will be deleted. Fitness data stored on this device will also be erased. This action cannot be undone.";
+    const continueToPassword = () => { setDeletePassword(""); setDeletePasswordVisible(true); };
     if (Platform.OS === "web") {
-      if (typeof window !== "undefined" && window.confirm(title + "\n\n" + message)) submit();
+      if (typeof window !== "undefined" && window.confirm(title + "\\n\\n" + message)) continueToPassword();
       return;
     }
     Alert.alert(title, message, [
       { text: language === "ar" ? "إلغاء" : language === "fr" ? "Annuler" : "Cancel", style: "cancel" },
-      { text: language === "ar" ? "إرسال الطلب" : language === "fr" ? "Envoyer la demande" : "Submit request", style: "destructive", onPress: submit }
+      { text: language === "ar" ? "متابعة" : language === "fr" ? "Continuer" : "Continue", style: "destructive", onPress: continueToPassword }
     ]);
   };
-  const performAccountDeletionRequest = async () => {
-    if (deleteRequestBusy) return;
-    setDeleteRequestBusy(true);
+
+  const performAccountDeletion = async () => {
+    if (deleteAccountBusy || !deletePassword) return;
+    setDeleteAccountBusy(true);
     try {
-      const result = await requestAccountDeletion();
+      await deleteAccount(deletePassword);
+      setDeletePasswordVisible(false);
+      setDeletePassword("");
+      setAuthUser(null);
+      setAuthPromptVisible(false);
+      setTab("dashboard");
       let localDataCleared = false;
-      try {
-        await clearPersonalData();
-        localDataCleared = true;
-      } catch (clearError) {
-        console.warn("Account deletion request was saved, but local data could not be fully erased", clearError);
-      }
+      try { await clearPersonalData(); localDataCleared = true; }
+      catch (clearError) { console.warn("Firebase account was deleted, but some local data could not be erased", clearError); }
       try {
         if (Platform.OS === "web" && typeof window !== "undefined") {
-          for (const key of Object.keys(window.localStorage)) {
-            if (key.startsWith("fitness_pro_reminder_fired_")) window.localStorage.removeItem(key);
-          }
+          for (const key of Object.keys(window.localStorage)) if (key.startsWith("fitness_pro_reminder_fired_")) window.localStorage.removeItem(key);
         } else if (Platform.OS !== "web") {
           const Notifications = await import("expo-notifications");
           await Notifications.cancelAllScheduledNotificationsAsync();
         }
-      } catch (notificationError) {
-        console.warn("Could not clear all local reminder notifications", notificationError);
-      }
-      await signOutUser();
-      setAuthPromptVisible(false);
-      setTab("dashboard");
-      const requestMessage = language === "ar"
-        ? "تم حذف حسابك وسجلاتك المرتبطة به من خوادم DANAT بنجاح."
-        : language === "fr"
-          ? "Votre compte et les données associées sur les serveurs de DANAT ont été supprimés."
-          : "Your account and associated server records have been deleted successfully.";
-      const localMessage = localDataCleared
-        ? (language === "ar" ? "تم حذف بيانات اللياقة المحلية من هذا الجهاز أيضاً." : language === "fr" ? "Les données de fitness locales de cet appareil ont également été effacées." : "Local fitness data on this device was also erased.")
-        : (language === "ar" ? "تعذر حذف بعض البيانات المحلية تلقائياً. امسح بيانات التطبيق من إعدادات الجهاز أو احذف التطبيق." : language === "fr" ? "Certaines données locales n’ont pas pu être effacées automatiquement. Effacez les données de l’application dans les réglages ou désinstallez-la." : "Some local data could not be erased automatically. Clear the app storage in device settings or uninstall the app.");
-      const message = requestMessage + "\n\n" + localMessage;
+      } catch (notificationError) { console.warn("Could not clear all local reminder notifications", notificationError); }
+      const message = localDataCleared
+        ? (language === "ar" ? "تم حذف حسابك وبيانات اللياقة المحلية بنجاح." : language === "fr" ? "Votre compte et les données fitness locales ont été supprimés." : "Your account and local fitness data have been deleted successfully.")
+        : (language === "ar" ? "تم حذف حسابك، لكن تعذر مسح بعض البيانات المحلية. امسح بيانات التطبيق من إعدادات الجهاز أو المتصفح." : language === "fr" ? "Votre compte a été supprimé, mais certaines données locales n’ont pas pu être effacées. Effacez les données de l’application ou du navigateur." : "Your account was deleted, but some local data could not be cleared. Clear the app or browser storage.");
       if (Platform.OS === "web") window.alert(message);
-      else Alert.alert(language === "ar" ? "تم إرسال الطلب" : language === "fr" ? "Demande envoyée" : "Request submitted", message);
+      else Alert.alert(language === "ar" ? "تم حذف الحساب" : language === "fr" ? "Compte supprimé" : "Account deleted", message);
     } catch (error) {
-      console.warn("Could not submit account deletion request", error);
-      const message = language === "ar" ? "تعذر إرسال طلب الحذف. حاول مرة أخرى." : language === "fr" ? "Impossible d’envoyer la demande. Réessayez." : "Could not submit the deletion request. Please try again.";
+      console.warn("Could not delete Firebase account", error);
+      const code = (error as { code?: string })?.code ?? "";
+      const message = code === "auth/wrong-password" || code === "auth/invalid-credential"
+        ? (language === "ar" ? "كلمة المرور غير صحيحة." : language === "fr" ? "Mot de passe incorrect." : "The password is incorrect.")
+        : code === "auth/requires-recent-login"
+          ? (language === "ar" ? "انتهت صلاحية تسجيل الدخول. سجّل الدخول مجدداً ثم حاول." : language === "fr" ? "Votre session a expiré. Reconnectez-vous puis réessayez." : "Your session has expired. Sign in again and retry.")
+          : (language === "ar" ? "تعذر حذف الحساب. لم يتم حذف الحساب؛ تحقق من كلمة المرور والاتصال ثم حاول مجدداً." : language === "fr" ? "La suppression a échoué. Le compte n’a pas été supprimé. Vérifiez le mot de passe et la connexion, puis réessayez." : "Account deletion failed. Your account has not been deleted. Check your password and connection, then try again.");
       if (Platform.OS === "web") window.alert(message);
-      else Alert.alert(language === "ar" ? "تعذر إرسال الطلب" : language === "fr" ? "Échec de l’envoi" : "Request failed", message);
-    } finally {
-      setDeleteRequestBusy(false);
-    }
+      else Alert.alert(language === "ar" ? "تعذر حذف الحساب" : language === "fr" ? "Échec de la suppression" : "Deletion failed", message);
+    } finally { setDeleteAccountBusy(false); }
   };
   const confirmSignOut = () => setSignOutConfirmVisible(true);
   const performSignOut = async () => {
@@ -639,9 +633,9 @@ function FitnessProApp() {
                 <Text style={{ color: "#1267B2", fontWeight: "900", textDecorationLine: "underline" }}>{language === "ar" ? "سياسة الخصوصية" : language === "fr" ? "Politique de confidentialité" : "Privacy Policy"}</Text>
                 <Text style={styles.muted}>{language === "ar" ? "افتح سياسة الخصوصية للاطلاع على كيفية التعامل مع بياناتك." : language === "fr" ? "Ouvrez la politique pour savoir comment vos données sont traitées." : "Open the privacy notice to see how your information is handled."}</Text>
               </Pressable>
-              {authUser ? <Pressable accessibilityRole="button" disabled={deleteRequestBusy} onPress={confirmAccountDeletionRequest} style={{ paddingVertical: 12, borderTopWidth: 1, borderTopColor: "#D8E5F1", opacity: deleteRequestBusy ? 0.6 : 1 }}>
-                <Text style={{ color: "#B42318", fontWeight: "900", textDecorationLine: "underline" }}>{deleteRequestBusy ? (language === "ar" ? "جارٍ إرسال الطلب..." : language === "fr" ? "Envoi en cours..." : "Submitting request...") : (language === "ar" ? "إرسال طلب حذف الحساب الآن" : language === "fr" ? "Envoyer une demande de suppression" : "Submit in-app account deletion request")}</Text>
-                <Text style={styles.muted}>{language === "ar" ? "يرسل طلباً آمناً إلى DANAT، ويحذف بيانات اللياقة المحلية، ثم يسجّل خروجك." : language === "fr" ? "Envoie une demande sécurisée à DANAT, efface les données locales de fitness puis vous déconnecte." : "Sends a secure request to DANAT, erases local fitness data, and signs you out."}</Text>
+              {authUser ? <Pressable accessibilityRole="button" disabled={deleteAccountBusy} onPress={confirmAccountDeletion} style={{ paddingVertical: 12, borderTopWidth: 1, borderTopColor: "#D8E5F1", opacity: deleteRequestBusy ? 0.6 : 1 }}>
+                <Text style={{ color: "#B42318", fontWeight: "900", textDecorationLine: "underline" }}>{deleteAccountBusy ? (language === "ar" ? "جارٍ حذف الحساب..." : language === "fr" ? "Suppression en cours..." : "Deleting account...") : (language === "ar" ? "حذف الحساب نهائياً" : language === "fr" ? "Supprimer définitivement le compte" : "Delete account permanently")}</Text>
+                <Text style={styles.muted}>{language === "ar" ? "يحذف حسابك وبياناتك المرتبطة به بعد التحقق من كلمة المرور." : language === "fr" ? "Envoie une demande sécurisée à DANAT, efface les données locales de fitness puis vous déconnecte." : "Deletes your account and associated data after verifying your password."}</Text>
               </Pressable> : null}
               <Pressable accessibilityRole="link" onPress={() => void Linking.openURL("https://danatstores-wq.github.io/fitness-pro-mobile/account-deletion.html").catch(() => Alert.alert("Unable to open", "Please try again or contact IT@danat-gulf.com."))} style={{ paddingVertical: 12, borderTopWidth: 1, borderTopColor: "#D8E5F1" }}>
                 <Text style={{ color: "#1267B2", fontWeight: "900", textDecorationLine: "underline" }}>{language === "ar" ? "طلب حذف الحساب" : language === "fr" ? "Demander la suppression du compte" : "Request account deletion"}</Text>
@@ -726,6 +720,21 @@ function FitnessProApp() {
         language={language}
       />
 
+      <Modal visible={deletePasswordVisible} transparent animationType="fade" onRequestClose={() => { if (!deleteAccountBusy) setDeletePasswordVisible(false); }}>
+        <View style={{ flex: 1, backgroundColor: "rgba(2,12,27,0.78)", justifyContent: "center", padding: 24 }}>
+          <View style={{ width: "100%", maxWidth: 380, alignSelf: "center", backgroundColor: "#FFFFFF", borderRadius: 20, borderWidth: 1, borderColor: "#FFC928", padding: 22, gap: 14 }}>
+            <Text style={{ color: "#102A46", fontSize: 21, fontWeight: "900", textAlign: isRTL ? "right" : "left" }}>{language === "ar" ? "تأكيد كلمة المرور" : language === "fr" ? "Confirmez votre mot de passe" : "Confirm your password"}</Text>
+            <Text style={{ color: "#52677E", fontSize: 14, lineHeight: 21, textAlign: isRTL ? "right" : "left" }}>{language === "ar" ? "أدخل كلمة مرور حسابك الحالية لإعادة التحقق من هويتك قبل الحذف النهائي." : language === "fr" ? "Saisissez votre mot de passe actuel pour vérifier votre identité avant la suppression définitive." : "Enter your current account password to verify your identity before permanent deletion."}</Text>
+            <TextInput value={deletePassword} onChangeText={setDeletePassword} secureTextEntry autoCapitalize="none" autoComplete="current-password" placeholder={language === "ar" ? "كلمة المرور الحالية" : language === "fr" ? "Mot de passe actuel" : "Current password"} placeholderTextColor="#8B9AAF" editable={!deleteAccountBusy} onSubmitEditing={() => void performAccountDeletion()} returnKeyType="done" style={{ color: "#102A46", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#CBD8E6", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 13, fontSize: 15 }} />
+            <Pressable disabled={deleteAccountBusy || !deletePassword} onPress={() => void performAccountDeletion()} style={{ minHeight: 48, borderRadius: 12, backgroundColor: "#B42318", alignItems: "center", justifyContent: "center", opacity: deleteAccountBusy || !deletePassword ? 0.55 : 1 }}>
+              <Text style={{ color: "#FFFFFF", fontWeight: "900" }}>{deleteAccountBusy ? (language === "ar" ? "جارٍ الحذف..." : language === "fr" ? "Suppression..." : "Deleting...") : (language === "ar" ? "حذف الحساب نهائياً" : language === "fr" ? "Supprimer définitivement" : "Delete permanently")}</Text>
+            </Pressable>
+            <Pressable disabled={deleteAccountBusy} onPress={() => { setDeletePasswordVisible(false); setDeletePassword(""); }} style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ color: "#52677E", fontWeight: "800" }}>{language === "ar" ? "إلغاء" : language === "fr" ? "Annuler" : "Cancel"}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
       <Modal visible={signOutConfirmVisible} transparent animationType="fade" onRequestClose={() => setSignOutConfirmVisible(false)}>
         <View style={{ flex: 1, backgroundColor: "rgba(2,12,27,0.78)", justifyContent: "center", padding: 24 }}>
           <View style={{ width: "100%", maxWidth: 380, alignSelf: "center", backgroundColor: "#FFFFFF", borderRadius: 20, borderWidth: 1, borderColor: "#FFC928", padding: 22, gap: 16 }}>
