@@ -171,7 +171,7 @@ export default {
             authorization: "Bearer " + accessToken,
             "content-type": "application/json",
           },
-          body: JSON.stringify({ localId: uid, targetProjectId: PROJECT_ID }),
+          body: JSON.stringify({ localId: uid }),
         },
       );
       if (!authDelete.ok) {
