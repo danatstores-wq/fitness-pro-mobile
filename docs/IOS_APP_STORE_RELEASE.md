@@ -8,6 +8,7 @@
 - Firebase Email/Password Authentication is configured through the Actions secret `EXPO_PUBLIC_FIREBASE_API_KEY`.
 - HealthKit requests read access to daily step count only. The app does not request HealthKit write access.
 - Profile-photo selection uses the iOS system Photos picker. It does not request broad photo-library authorization; Apple documents that apps using the system picker do not need photo-library permission.
+- The camera is used for barcode scanning only. Microphone access is disabled, and the native configuration checks enforce that no microphone permission is requested.
 - The app has a privacy policy and a public account-deletion request page.
 - The app's in-app account deletion flow records a request, clears local fitness data where possible and signs the user out. DANAT must still process the Firebase account and server-side records using the documented deletion procedure.
 - The repository validation workflow generates the iOS native project and checks the generated Info.plist, HealthKit entitlement and deployment target.
