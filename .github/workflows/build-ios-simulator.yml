@@ -83,15 +83,15 @@ jobs:
           WORKSPACE="$(find ios -maxdepth 2 -name '*.xcworkspace' -print -quit)"
           test -n "$WORKSPACE"
           xcodebuild -list -json -workspace "$WORKSPACE" > "$RUNNER_TEMP/xcode-list.json"
-          SCHEME="$(node -e 'const d=require(process.env.RUNNER_TEMP+"/xcode-list.json");const t=d.workspace??d.project;const s=t?.schemes??[];if(!s.length)process.exit(2);process.stdout.write(s[0])')"
+          SCHEME="$(WORKSPACE_PATH="$WORKSPACE" node -e 'const path=require("node:path");const d=require(process.env.RUNNER_TEMP+"/xcode-list.json");const t=d.workspace??d.project;const schemes=t?.schemes??[];const workspaceName=path.basename(process.env.WORKSPACE_PATH,".xcworkspace");const appScheme=schemes.find(s=>s===workspaceName)||schemes.find(s=>!s.startsWith("Pods-")&&!["boost","ReactNativeDependencies","EXManifests","EXUpdates"].includes(s));if(!appScheme){console.error("No application scheme found. Available schemes:",schemes);process.exit(2)}process.stdout.write(appScheme)')"
           echo "workspace=$WORKSPACE" >> "$GITHUB_OUTPUT"
           echo "scheme=$SCHEME" >> "$GITHUB_OUTPUT"
 
       - name: Compile for iOS Simulator
         run: |
           set -euo pipefail
-          WORKSPACE="$(find ios -maxdepth 2 -name '*.xcworkspace' -print -quit)"
-          SCHEME="$(node -e 'const d=require(process.env.RUNNER_TEMP+"/xcode-list.json");process.stdout.write((d.workspace??d.project).schemes[0])')"
+          WORKSPACE="${{ steps.ios-project.outputs.workspace }}"
+          SCHEME="${{ steps.ios-project.outputs.scheme }}"
           xcodebuild \
             -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
@@ -105,7 +105,7 @@ jobs:
       - name: Package simulator build for inspection
         run: |
           set -euo pipefail
-          APP_PATH="$(find "$RUNNER_TEMP/fitness-pro-derived/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)"
+          APP_PATH="$(find "$RUNNER_TEMP/fitness-pro-derived/Build/Products" -maxdepth 3 -name '*.app' -not -path '*/Pods/*' -print -quit)"
           test -n "$APP_PATH"
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$RUNNER_TEMP/Fitness-Pro-iOS-Simulator.zip"
 
