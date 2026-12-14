@@ -94,6 +94,14 @@ jobs:
             echo "::error::The app should not request HealthKit write permission."
             exit 1
           fi
+          if grep -q "NSMicrophoneUsageDescription" "$INFO_PLIST"; then
+            echo "::error::The barcode-only app should not request microphone permission."
+            exit 1
+          fi
+          if grep -q "NSPhotoLibraryUsageDescription" "$INFO_PLIST"; then
+            echo "::error::The app should use the private system photo picker without broad library access."
+            exit 1
+          fi
           echo "PASS: iOS AdMob IDs, tracking disclosure, HealthKit read-only entitlement and iOS 16.4 minimum are configured."
       - name: Bundle Android and iOS JavaScript
         run: npx expo export --platform android --platform ios
