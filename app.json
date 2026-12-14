@@ -11,8 +11,10 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.danat.fitnesspro",
       "infoPlist": {
-        "NSCameraUsageDescription": "Fitness Pro uses the camera to scan packaged food barcodes and retrieve nutrition information."
-      }
+        "NSCameraUsageDescription": "Fitness Pro uses the camera to scan packaged food barcodes and retrieve nutrition information.",
+        "NSPhotoLibraryUsageDescription": "Allow Fitness Pro to select a profile photo from your photo library."
+      },
+      "buildNumber": "1"
     },
     "android": {
       "package": "com.danat.fitnesspro",
@@ -36,6 +38,14 @@
           "healthConnectPermissions": [
             "READ_STEPS"
           ]
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Fitness Pro to select a profile photo from your photo library.",
+          "cameraPermission": false,
+          "microphonePermission": false
         }
       ],
       [
