@@ -1,36 +1,27 @@
-# Fitness Pro account deletion
+# Fitness Pro account deletion (Firebase Spark plan)
 
-## Automatic in-app deletion
+Fitness Pro currently uses Firebase Authentication and Firestore on the free Spark plan. Firebase Cloud Functions are not used because deploying them requires upgrading the project to Blaze billing. No billing upgrade is authorized.
 
-The signed-in app creates `accountDeletionRequests/{uid}` using the authenticated user's own UID. Firestore rules permit the user to create only their own request. The trusted Cloud Function `processAccountDeletion` runs when that request is created and:
+## Current in-app request process
 
-1. Validates that the request UID matches the document path and that its status is `pending`.
-2. Recursively deletes the user's terms-acceptance record at `policyAcceptances/{uid}`, including its version subcollection.
-3. Deletes the Firebase Authentication user. A retry treats an already-deleted Auth user as success.
-4. Deletes `accountDeletionRequests/{uid}`, which also clears the pending-deletion sign-in block.
+1. The signed-in user creates `accountDeletionRequests/{uid}` for their own UID.
+2. The app clears locally stored personal fitness data and signs the user out.
+3. The request remains in Firestore for an authorized operator to process.
+4. Within 30 days, an authorized operator must verify the request, delete the Firebase Authentication user, and delete `policyAcceptances/{uid}` including its `versions` subcollection.
+5. The operator then deletes `accountDeletionRequests/{uid}` and sends confirmation to the account email address.
 
-The function uses Firebase Admin privileges; the mobile app never receives administrator credentials. It is safe to retry after partial completion.
+The app checks this request record at sign-in and blocks access while the request is pending.
 
-## Deployment requirements
+## What is stored in Firebase
 
-- Firebase project: `fitness-pro-by-danat`.
-- Cloud Functions deployment requires the project to use the **Blaze (pay-as-you-go)** billing plan. Enabling Blaze can incur charges; review Firebase pricing and budget alerts before upgrading.
-- Configure a Google service-account JSON key as the GitHub Actions secret `FIREBASE_SERVICE_ACCOUNT_FITNESS_PRO_BY_DANAT`. The service account must have permission to deploy Cloud Functions and access the project's resources.
-- In GitHub Actions, run the manual workflow **Deploy Fitness Pro Firebase Functions** only after billing and the secret are configured.
-- After deployment, verify that `processAccountDeletion` is active in Firebase Console → Functions and review its logs.
+The current cloud account data consists of the Firebase Authentication account, the terms-acceptance record under `policyAcceptances/{uid}/versions/1.0`, and the deletion request. Profile, food diary, measurements, goals, meal plans, reminders, activity logs, challenge check-ins and profile photo are stored locally and are not uploaded to this Firebase project.
 
-Do not deploy from a developer's personal Firebase login or put service-account credentials in the app.
+If future versions add cloud-stored personal data, update this process before release.
 
-## What data is in Firebase
+## Requests outside the app
 
-The current app stores the Firebase Authentication account, the terms-acceptance record under `policyAcceptances/{uid}/versions/1.0`, and the deletion-request record. The fitness profile, food diary, measurements, goals, meal plans, reminders, activity logs, challenge check-ins and profile photo are stored locally and are not uploaded to this Firebase project.
-
-If new cloud collections or Storage uploads are added later, update the deletion function to remove those user-owned records before release.
-
-## Requests made outside the app
-
-The public account-deletion webpage currently accepts requests by email. Those requests still require an authorized operator to verify account ownership and create the same pending request document in Firebase, or to delete the account through an approved backend process. The automatic trigger handles requests created in Firestore; it does not read the support mailbox.
+The public deletion page accepts email requests at IT@danat-gulf.com. Verify account ownership before deleting the Authentication user and associated server-side records. Do not ask for or accept account passwords.
 
 ## Local device data
 
-When an in-app deletion request is submitted, the app attempts to erase the local profile, food diary, measurements, goals, meal plans, reminders, activity logs, challenge check-ins, meal-plan import markers, profile photo, user-entered foods and scanned-food cache, and cancel scheduled mobile reminders. The bundled food catalogue and translations remain so the app can open as a guest. If local erasure fails, the user must clear the app's storage or uninstall the app. These local records are not uploaded to this Firebase project.
+The app attempts to erase local profile and fitness data, user-entered foods and scanned-food cache, and scheduled reminders when an in-app request is submitted. The bundled food catalogue and translations remain so the app can open as a guest. If local erasure fails, ask the user to clear app storage or uninstall the app.
