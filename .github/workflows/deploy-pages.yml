@@ -67,7 +67,7 @@ jobs:
         run: npm install --no-save playwright
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Test guest dashboard and protected-feature registration gate
+      - name: Test guest dashboard and guest access to fitness features
         env:
           PREVIEW_URL: ${{ needs.deploy.outputs.page_url }}
         run: |
@@ -103,20 +103,17 @@ jobs:
             }
             console.log("PASS: web storage has cross-origin isolation and SharedArrayBuffer.");
 
-            // Confirm the public dashboard remains visible to guests and a protected
-            // feature asks them to register/log in instead of exposing private content.
-            // The app intentionally opens on its public guest dashboard after
-            // the four-second welcome screen. Registration is requested only
-            // when a guest opens a protected feature.
+            // Guests must be able to use the fitness features without creating an account.
             await page.getByText("Daily calories", { exact: true }).waitFor({ timeout: 60000 });
             await page.getByText("Dashboard", { exact: true }).last().waitFor();
             console.log("PASS: guest can view the dashboard without being forced to register.");
 
             await page.getByText("Food diary", { exact: true }).last().click();
-            await page.getByText("Create your free account", { exact: true }).waitFor({ timeout: 30000 });
-            await page.getByText("Log in", { exact: true }).waitFor();
-            await page.getByText("Create account", { exact: true }).waitFor();
-            console.log("PASS: opening Food Diary while signed out displays the registration/login gate.");
+            await page.getByText("Add food", { exact: true }).waitFor({ timeout: 30000 });
+            if (await page.getByText("Create your free account", { exact: true }).count()) {
+              throw new Error("A guest was incorrectly blocked by the account registration modal.");
+            }
+            console.log("PASS: guest can open and use the Food Diary without signing in.");
 
             if (errors.length) throw new Error("Browser console errors: " + errors.join(" | "));
           } finally {
