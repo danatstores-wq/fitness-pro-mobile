@@ -12,7 +12,7 @@ This document prepares the FITNESS PRO BY DANAT account feature for Firebase. It
 - Require the user to open and accept the current Terms of Use (policy version 1.0) before completing registration.
 - Offer password reset by email.
 - Persist authentication securely; do not store plaintext passwords.
-- Provide logout and account deletion/request controls.
+- Provide logout and direct account deletion with password reauthentication.
 - When authentication is enabled, protect feature entry points and show a clear login prompt when a logged-out user tries to use a protected feature.
 - Keep the policy readable from Profile after registration.
 
@@ -79,7 +79,7 @@ Authentication and AdMob are separate systems. Requiring internet access for acc
 - [ ] Email/Password provider enabled.
 - [ ] Verification email template and authorized domains configured.
 - [ ] Firestore username mapping and policy acceptance storage configured.
-- [ ] Firestore rules reviewed and deployed.
+- [ ] Firestore rules reviewed and deployed, including owner-only deletion of the user's own policy-acceptance record.
 - [ ] App Check configured where supported.
 - [ ] Secure session persistence configured on web and native.
 - [ ] Registration and duplicate-username handling tested.
@@ -89,3 +89,8 @@ Authentication and AdMob are separate systems. Requiring internet access for acc
 - [ ] Logged-out feature access shows login prompt.
 - [ ] AdMob consent and privacy requirements reviewed.
 - [ ] Web and Android end-to-end tests passed.
+
+
+## Account deletion implementation
+
+The app uses Firebase client SDKs directly on native and web. Before deletion, it reauthenticates the current email/password user, deletes only that user's policy-acceptance record, removes any legacy deletion-request record, and calls Firebase Auth `deleteUser`. The current password is never stored. See [account deletion process](account-deletion-process.md) for the current flow and release tests. No Cloudflare Worker, service-account key, custom IAM role, or Firebase Blaze upgrade is required.
