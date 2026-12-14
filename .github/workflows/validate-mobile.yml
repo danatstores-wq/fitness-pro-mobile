@@ -173,5 +173,7 @@ jobs:
                   raise SystemExit(f"Account data must not be declared as tracking: {data_type}")
           print("PASS: iOS privacy manifest declares account data and required-reason APIs.")
           PY
+      - name: Validate Cloudflare account-deletion Worker syntax
+        run: node --check cloudflare/account-deletion-worker/src/index.js
       - name: Bundle Android and iOS JavaScript
         run: npx expo export --platform android --platform ios
