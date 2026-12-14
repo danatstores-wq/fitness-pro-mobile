@@ -82,16 +82,9 @@ jobs:
           WORKSPACE="$(find ios -maxdepth 2 -name '*.xcworkspace' -print -quit)"
           test -n "$WORKSPACE"
           xcodebuild -list -json -workspace "$WORKSPACE" > "$RUNNER_TEMP/xcode-list.json"
-          node <<'NODE'
-          const fs = require("node:fs");
-          const data = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/xcode-list.json", "utf8"));
-          const target = data.workspace ?? data.project;
-          const schemes = target?.schemes ?? [];
-          if (!schemes.length) throw new Error("Xcode did not report a buildable scheme.");
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `workspace=${process.env.WORKSPACE_PATH}\nscheme=${schemes[0]}\n`);
-          NODE
-        env:
-          WORKSPACE_PATH: ${{ steps.ios-project.outputs.workspace }}
+          SCHEME="$(node -e 'const d=require(process.env.RUNNER_TEMP+"/xcode-list.json");const t=d.workspace??d.project;const s=t?.schemes??[];if(!s.length)process.exit(2);process.stdout.write(s[0])')"
+          echo "workspace=$WORKSPACE" >> "$GITHUB_OUTPUT"
+          echo "scheme=$SCHEME" >> "$GITHUB_OUTPUT"
 
       - name: Compile for iOS Simulator
         run: |
