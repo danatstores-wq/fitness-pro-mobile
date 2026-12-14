@@ -11,20 +11,28 @@ The Worker verifies the Firebase ID token, checks that the signed-in user has a 
 1. Open Google Cloud Console for project `fitness-pro-by-danat`.
 2. Ensure the Identity Toolkit API is enabled.
 3. Create a dedicated service account named `fitness-pro-account-deletion`.
-4. Grant these project roles to the service account:
-   - **Firebase Authentication Admin** (`roles/firebaseauth.admin`) to delete Firebase Authentication users.
-   - **Cloud Datastore User** (`roles/datastore.user`) to read and delete the two specific Firestore documents used by the deletion flow.
+4. Grant the service account the permissions it needs. Prefer a project-level custom IAM role containing only:
+   - `firebaseauth.users.delete`
+   - `datastore.entities.get`
+   - `datastore.entities.delete`
+   - `datastore.databases.get`
+   - `firebase.projects.get`
+   - `resourcemanager.projects.get`
+   - `resourcemanager.projects.list`
+
+   If you cannot create a custom role, the predefined **Firebase Authentication Admin** (`roles/firebaseauth.admin`) and **Cloud Datastore User** (`roles/datastore.user`) roles contain the required permissions but are broader than necessary.
 5. Create a JSON key for this service account and download it securely. Do not commit it to GitHub or send it in chat.
 
 These IAM roles provide the permissions used by the APIs; they do not require Cloud Functions, a Firebase Blaze upgrade, or a Cloudflare paid plan. Do not enable billing or upgrade the Firebase plan for this setup. Google Cloud IAM role details: https://cloud.google.com/iam/docs/roles-permissions/firebaseauth and https://cloud.google.com/iam/docs/roles-permissions/firestore.
 
 ## Cloudflare Worker deployment
 
-1. Deploy `cloudflare/account-deletion-worker/src/index.js` using `cloudflare/account-deletion-worker/wrangler.toml` and the manual GitHub Actions workflow **Deploy Fitness Pro account-deletion Worker**.
-2. Set the Cloudflare Worker variable `FIREBASE_API_KEY` to the Firebase Web API key for Fitness Pro.
-3. Set the Cloudflare Worker secret `GOOGLE_SERVICE_ACCOUNT_JSON` to the complete JSON key downloaded above.
-4. Keep `APP_ORIGIN` set to `https://danatstores-wq.github.io`. Native iOS/Android requests do not send a browser Origin header; the endpoint still requires a valid Firebase bearer token and a matching pending request.
-5. Copy the deployed Worker URL and add it to GitHub Actions secrets as `EXPO_PUBLIC_ACCOUNT_DELETION_WORKER_URL`. The App Store IPA workflow requires this secret at build time.
+1. Add GitHub Actions secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts:Edit permission) and `CLOUDFLARE_ACCOUNT_ID`.
+2. Deploy `cloudflare/account-deletion-worker/src/index.js` using `cloudflare/account-deletion-worker/wrangler.toml` and the manual GitHub Actions workflow **Deploy Fitness Pro account-deletion Worker**.
+3. Set the Cloudflare Worker variable `FIREBASE_API_KEY` to the Firebase Web API key for Fitness Pro.
+4. Set the Cloudflare Worker secret `GOOGLE_SERVICE_ACCOUNT_JSON` to the complete JSON key downloaded above.
+5. Keep `APP_ORIGIN` set to `https://danatstores-wq.github.io`. Native iOS/Android requests do not send a browser Origin header; the endpoint still requires a valid Firebase bearer token and a matching pending request.
+6. Copy the deployed Worker URL and add it to GitHub Actions secrets as `EXPO_PUBLIC_ACCOUNT_DELETION_WORKER_URL`. The App Store IPA workflow requires this secret at build time.
 
 ## What is deleted
 
