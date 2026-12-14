@@ -75,6 +75,7 @@ export async function clearPersonalData() {
     await db.runAsync("DELETE FROM body_measurements");
     await db.runAsync("DELETE FROM daily_goals");
     await db.runAsync("DELETE FROM saved_meal_planner_plan");
+    await db.runAsync("DELETE FROM meal_plan_diary_imports");
     await db.runAsync("DELETE FROM reminder_settings");
     await db.runAsync("DELETE FROM activity_logs");
     await db.runAsync("DELETE FROM challenge_checkins");
