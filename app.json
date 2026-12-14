@@ -78,7 +78,7 @@
         "expo-image-picker",
         {
           "photosPermission": false,
-          "cameraPermission": false,
+          "cameraPermission": "Allow Fitness Pro to scan packaged food barcodes.",
           "microphonePermission": false
         }
       ],
