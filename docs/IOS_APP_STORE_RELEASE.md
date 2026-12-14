@@ -34,7 +34,7 @@ Complete these items in the Apple Developer and App Store Connect websites using
 
 ## Remaining release gates
 
-- Resolve all dependency security advisories reported by `npm audit` and rerun validation.
+- Dependency security advisories were repaired with compatible lockfile updates on 14 December 2026; the repair workflow reported `npm audit` found zero vulnerabilities. Rerun the full validation workflow against the repaired lockfile before release.
 - Obtain a successful iOS Simulator build.
 - Confirm the registered App ID, HealthKit capability and App Store Connect app record.
 - Complete a signed distribution archive and upload it to App Store Connect.
