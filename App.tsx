@@ -394,9 +394,11 @@ function FitnessProApp() {
       await signOutUser();
       setAuthPromptVisible(false);
       setTab("dashboard");
-      const requestMessage = result.alreadyPending
-        ? (language === "ar" ? "يوجد طلب حذف قيد المعالجة بالفعل. سيقوم فريق DANAT بمعالجته يدوياً خلال مدة لا تتجاوز 30 يوماً." : language === "fr" ? "Une demande de suppression est déjà en cours. L’équipe DANAT la traitera manuellement dans un délai maximal de 30 jours." : "A deletion request is already pending. DANAT support will manually process it within 30 days.")
-        : (language === "ar" ? "تم إرسال طلب حذف الحساب بنجاح. سيقوم فريق DANAT بحذف الحساب يدوياً خلال مدة لا تتجاوز 30 يوماً." : language === "fr" ? "Votre demande de suppression a été envoyée. L’équipe DANAT la traitera manuellement dans un délai maximal de 30 jours." : "Your account deletion request was submitted. DANAT support will manually delete your Firebase account and server-side records within 30 days.");
+      const requestMessage = language === "ar"
+        ? "تم حذف حسابك وسجلاتك المرتبطة به من خوادم DANAT بنجاح."
+        : language === "fr"
+          ? "Votre compte et les données associées sur les serveurs de DANAT ont été supprimés."
+          : "Your account and associated server records have been deleted successfully.";
       const localMessage = localDataCleared
         ? (language === "ar" ? "تم حذف بيانات اللياقة المحلية من هذا الجهاز أيضاً." : language === "fr" ? "Les données de fitness locales de cet appareil ont également été effacées." : "Local fitness data on this device was also erased.")
         : (language === "ar" ? "تعذر حذف بعض البيانات المحلية تلقائياً. امسح بيانات التطبيق من إعدادات الجهاز أو احذف التطبيق." : language === "fr" ? "Certaines données locales n’ont pas pu être effacées automatiquement. Effacez les données de l’application dans les réglages ou désinstallez-la." : "Some local data could not be erased automatically. Clear the app storage in device settings or uninstall the app.");
