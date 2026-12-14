@@ -1,58 +1,44 @@
-# Fitness Pro account deletion using Cloudflare Workers
+# Fitness Pro account deletion
 
-## Architecture and cost
+## In-app deletion
 
-The in-app deletion endpoint runs on Cloudflare Workers Free. It does not use Firebase Cloud Functions and does not require upgrading Firebase to Blaze. Cloudflare currently includes 100,000 Worker requests per day on its Free plan, subject to platform limits.
+Fitness Pro deletes accounts directly through the Firebase client SDK. It does not use Firebase Cloud Functions, a Cloudflare Worker, a Google service account, a custom Google Cloud IAM role, or a paid Firebase plan.
 
-The Worker verifies the Firebase ID token, checks that the signed-in user has a pending deletion request, deletes the user's accepted-policy record, deletes the Firebase Authentication account through Google's Identity Toolkit API, and finally removes the request record. A dedicated Google service-account key is stored only as a Cloudflare Worker secret. It is never included in the mobile app, source control, or GitHub Actions.
+The same flow is implemented for native mobile and web:
 
-## One-time Google service-account setup (no Firebase Blaze upgrade)
+1. The signed-in user chooses **Delete account permanently**.
+2. The app asks for the current account password.
+3. Firebase reauthenticates the signed-in user with email and password.
+4. The app deletes that user's policy-acceptance document at `policyAcceptances/{uid}/versions/1.0`.
+5. The app removes any legacy pending-deletion request document at `accountDeletionRequests/{uid}`, if one exists.
+6. The app deletes the currently authenticated Firebase Authentication user.
+7. The app clears the fitness data stored locally on that device and cancels scheduled local reminders.
 
-1. Open Google Cloud Console for project `fitness-pro-by-danat`.
-2. Ensure the Identity Toolkit API is enabled.
-3. Create a dedicated service account named `fitness-pro-account-deletion`.
-4. Grant the service account a project-level custom IAM role with only these three permissions:
-   - `firebaseauth.users.delete` — delete the Firebase Authentication account.
-   - `datastore.entities.get` — verify the signed-in user's pending deletion request.
-   - `datastore.entities.delete` — delete the user's policy-acceptance and request documents.
+The Firestore rules permit a signed-in user to delete only the policy-acceptance and legacy deletion-request documents under their own UID. Users cannot read or change another user's records. Policy acceptance can still be created only through the registration flow and cannot be updated.
 
-   Avoid granting Project Owner, Editor, Firebase Admin, or other broad roles. The Worker does not need permission to read other users' records or modify app data.
-5. Create a JSON key for this service account and download it securely. Add its complete contents to Cloudflare as the Worker secret `GOOGLE_SERVICE_ACCOUNT_JSON`. Never commit it to GitHub, put it in app configuration, or send it in chat. Restrict access to the Cloudflare account and rotate the key immediately if it is exposed.
+Firebase requires recent authentication for account deletion. Re-entering the current password performs that reauthentication. If the password is incorrect or the account cannot be reauthenticated, the deletion stops before the Firestore records or Authentication account are deleted.
 
-These IAM roles provide the permissions used by the APIs; they do not require Cloud Functions, a Firebase Blaze upgrade, or a Cloudflare paid plan. Do not enable billing or upgrade the Firebase plan for this setup. Google Cloud IAM role details: https://cloud.google.com/iam/docs/roles-permissions/firebaseauth and https://cloud.google.com/iam/docs/roles-permissions/firestore.
+## Data stored by the app
 
-## Cloudflare Worker deployment
+The profile, food diary, measurements, goals, meal plans, reminders, activity logs, challenge check-ins, profile photo, and user-created/scanned food entries are stored in the app's local SQLite database. They are cleared on the device where deletion is initiated. The bundled food catalogue and translations are retained so the app can still be used as a guest.
 
-1. Add GitHub Actions secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts:Edit permission) and `CLOUDFLARE_ACCOUNT_ID`.
-2. Deploy `cloudflare/account-deletion-worker/src/index.js` using `cloudflare/account-deletion-worker/wrangler.toml` and the manual GitHub Actions workflow **Deploy Fitness Pro account-deletion Worker**.
-3. The deployment workflow copies the existing `EXPO_PUBLIC_FIREBASE_API_KEY` GitHub secret into the Worker as `FIREBASE_API_KEY` automatically.
-4. Set the Cloudflare Worker secret `GOOGLE_SERVICE_ACCOUNT_JSON` to the complete JSON key downloaded above. This is the only Firebase administrator credential and must stay in Cloudflare's encrypted Worker secrets.
-5. Keep `APP_ORIGIN` set to `https://danatstores-wq.github.io`. Native iOS/Android requests do not send a browser Origin header; the endpoint still requires a valid Firebase bearer token and a matching pending request.
-6. Copy the deployed Worker URL and add it to GitHub Actions secrets as `EXPO_PUBLIC_ACCOUNT_DELETION_WORKER_URL`. Both the GitHub Pages web build and App Store IPA workflow read this secret at build time.
-
-## What is deleted
-
-- Firebase Authentication account.
-- Firestore policy acceptance at `policyAcceptances/{uid}/versions/1.0`.
-- Firestore request record at `accountDeletionRequests/{uid}`.
-
-The app clears its local profile, food diary, measurements, goals, meal plans, reminders, activity logs, challenge check-ins, profile photo, user-entered foods and scanned-food cache, and cancels scheduled local reminders. The bundled food catalogue and translations remain so the app can still open as a guest.
-
-The current app does not upload the profile, food diary, measurements, goals, meal plans, reminders, activity logs, challenge check-ins or profile photo to this Firebase project. If future app versions add cloud collections or Firebase Storage uploads containing user data, extend the Worker to delete those records before release.
+The current app does not upload those fitness records or profile photos to Firebase. If future versions add cloud collections or Firebase Storage uploads containing user data, the deletion flow and security rules must be extended before those features are released.
 
 ## Requests outside the app
 
-The public deletion page accepts email requests at IT@danat-gulf.com. Those requests still require DANAT support to verify account ownership and process the Firebase account and records. Do not ask for or accept account passwords.
+The public account-deletion webpage remains available for users who have uninstalled the app. Those requests are handled by DANAT support after verifying account ownership. Users must never be asked to send their account password.
 
-## Required release tests
+## Release verification
 
-Before submitting an App Store build:
-- Create a disposable test account and accept policy version 1.0.
-- Submit an in-app deletion request.
-- Confirm the Worker returns success.
-- Confirm the Firebase Authentication user no longer exists.
-- Confirm both Firestore documents are gone.
-- Confirm the app clears local data and signs out.
-- Test an expired/invalid token and confirm the account is not falsely reported as deleted.
+Before release, test with a disposable email/password account:
 
-Do not release the app until the Worker is deployed and these tests pass.
+- Register and accept policy version 1.0.
+- Confirm the policy-acceptance document exists in Firestore.
+- Try deletion with an incorrect password; verify the account and policy record remain.
+- Delete with the correct password.
+- Confirm the Firebase Authentication user and policy-acceptance document are gone.
+- Confirm any legacy `accountDeletionRequests/{uid}` document is gone.
+- Confirm local fitness data and scheduled reminders are cleared.
+- Test on both native mobile and web.
+
+Do not claim deletion succeeded unless Firebase confirms the Auth deletion. If local cleanup fails after Auth deletion, clearly tell the user that the account is deleted but local device data may need to be cleared manually.
