@@ -34,7 +34,8 @@ Complete these items in the Apple Developer and App Store Connect websites using
 
 ## Remaining release gates
 
-- Dependency security advisories were repaired with compatible lockfile updates on 14 December 2026; the repair workflow reported `npm audit` found zero vulnerabilities. Rerun the full validation workflow against the repaired lockfile before release.
+- Dependency security advisories were repaired with compatible lockfile updates on 14 December 2026; `npm audit --audit-level=low` reports zero vulnerabilities.
+- Expo SDK package versions were aligned using `npx expo install --fix`; TypeScript, `npx expo install --check` and the dependency audit all passed after the alignment.
 - Obtain a successful iOS Simulator build.
 - Confirm the registered App ID, HealthKit capability and App Store Connect app record.
 - Complete a signed distribution archive and upload it to App Store Connect.
