@@ -135,6 +135,14 @@ jobs:
           test -n "$IPA_PATH" && test -s "$IPA_PATH"
           echo "IPA_PATH=$IPA_PATH" >> "$GITHUB_ENV"
 
+      - name: Upload signed App Store IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fitness-Pro-App-Store-IPA
+          path: ${{ runner.temp }}/FitnessPro-export/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload to App Store Connect for TestFlight processing
         if: ${{ inputs.upload_to_app_store }}
         run: |
@@ -143,11 +151,3 @@ jobs:
             -apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
             -apiIssuer "$APP_STORE_CONNECT_API_ISSUER_ID" \
             -v informational
-
-      - name: Upload signed App Store IPA
-        uses: actions/upload-artifact@v4
-        with:
-          name: Fitness-Pro-App-Store-IPA
-          path: ${{ runner.temp }}/FitnessPro-export/*.ipa
-          if-no-files-found: error
-          retention-days: 14
