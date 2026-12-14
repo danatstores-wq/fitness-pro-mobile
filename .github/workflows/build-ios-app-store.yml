@@ -15,7 +15,7 @@ permissions:
 jobs:
   app-store-ipa:
     name: Create signed App Store IPA
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 120
     env:
       EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
@@ -25,6 +25,11 @@ jobs:
       APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
       APP_STORE_CONNECT_API_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
     steps:
+      - name: Report Apple toolchain
+        run: |
+          xcode-select -p
+          swift --version
+
       - name: Check out main
         uses: actions/checkout@v4
 
