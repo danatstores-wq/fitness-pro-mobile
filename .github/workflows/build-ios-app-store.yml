@@ -63,7 +63,7 @@ jobs:
 
       - name: Install CocoaPods
         working-directory: ios
-        run: pod install --repo-update
+        run: pod install
 
       - name: Prepare App Store Connect API key
         run: |
