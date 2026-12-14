@@ -20,6 +20,7 @@
 - Fitness features are available without creating an account. Firebase registration/sign-in is optional and is used for account management and account-deletion requests, not to unlock the local fitness features.
 - The app's in-app account deletion flow records a request, clears local fitness data where possible and signs the user out. DANAT must still process the Firebase account and server-side records using the documented deletion procedure.
 - The repository validation workflow generates the iOS native project and checks the generated Info.plist, HealthKit entitlement and deployment target.
+- Export-compliance review of the current source and dependency inventory found no app-implemented or bundled non-exempt cryptography; network security uses the platform's HTTPS/TLS stack for Firebase and product lookups. `app.json` therefore sets `ITSAppUsesNonExemptEncryption` to `false`, and CI verifies that the generated iOS Info.plist preserves this Boolean. Reassess this declaration if a future dependency or feature adds its own encryption implementation or uses non-exempt cryptography. Apple's guidance allows `NO` when the app uses no encryption or only exempt forms such as system-provided HTTPS/TLS.
 - `.github/workflows/build-ios-simulator.yml` compiles the native iOS app on a GitHub-hosted macOS runner without requiring a personal Mac.
 
 ## Apple Developer account actions
