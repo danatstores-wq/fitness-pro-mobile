@@ -59,7 +59,7 @@ jobs:
 
       - name: Install iOS CocoaPods
         working-directory: ios
-        run: pod install --repo-update
+        run: pod install
 
       - name: Verify generated iOS privacy and capability configuration
         run: |
