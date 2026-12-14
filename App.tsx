@@ -340,12 +340,9 @@ function FitnessProApp() {
     [{text:language==="ar"?"إلغاء":language==="fr"?"Annuler":"Cancel",style:"cancel"},{text:language==="ar"?"إعادة ضبط":language==="fr"?"Réinitialiser":"Reset",style:"destructive",onPress:async()=>{try{await clearWeightMeasurements();setWeightLog([]);setEditingWeightId(null);setEditingWeightValue("");}catch(error){Alert.alert(t.saveFailed,String(error));}}}]
   );
 
+  // Fitness Pro's core records are stored locally. Account registration is
+  // optional and must not block access to the app's fitness functionality.
   const requestFeature = (action: () => void) => {
-    if (!authReady) {
-      Alert.alert("Please wait", "Fitness Pro is checking your account. Try again in a moment.");
-      return;
-    }
-    if (!authUser || !authUser.emailVerified) { setAuthPromptVisible(true); return; }
     action();
   };
   const openFeatureWithAd = (action: () => void) => {
@@ -633,7 +630,7 @@ function FitnessProApp() {
                 <Text style={styles.muted}>{language === "ar" ? "تم تسجيل الدخول" : language === "fr" ? "Connecté en tant que" : "Signed in as"}: {authUser.email || authUser.uid}</Text>
                 <GoldButton title={language === "ar" ? "تسجيل الخروج" : language === "fr" ? "Se déconnecter" : "Sign out"} onPress={confirmSignOut} />
               </> : <>
-                <Text style={styles.muted}>{language === "ar" ? "سجّل الدخول أو أنشئ حساباً لفتح جميع ميزات Fitness Pro." : language === "fr" ? "Connectez-vous ou créez un compte pour accéder à toutes les fonctions de Fitness Pro." : "Log in or create an account to unlock all Fitness Pro features."}</Text>
+                <Text style={styles.muted}>{language === "ar" ? "إنشاء الحساب اختياري. يمكنك استخدام جميع ميزات اللياقة دون تسجيل الدخول." : language === "fr" ? "Le compte est facultatif. Vous pouvez utiliser toutes les fonctions fitness sans vous connecter." : "An account is optional. You can use all fitness features without signing in."}</Text>
                 <GoldButton title={language === "ar" ? "تسجيل الدخول / إنشاء حساب" : language === "fr" ? "Connexion / Créer un compte" : "Log in / Create account"} onPress={() => setAuthPromptVisible(true)} />
               </>}
             </Card>
