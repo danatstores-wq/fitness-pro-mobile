@@ -1,0 +1,131 @@
+name: Build Fitness Pro App Store IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app-store-ipa:
+    name: Create signed App Store IPA
+    runs-on: macos-15
+    timeout-minutes: 120
+    env:
+      EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
+      EXPO_PUBLIC_ADMOB_USE_TEST_ADS: "false"
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+      APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+      APP_STORE_CONNECT_API_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.3.0"
+          cache: npm
+
+      - name: Verify required release secrets
+        run: |
+          set -euo pipefail
+          for name in EXPO_PUBLIC_FIREBASE_API_KEY APPLE_TEAM_ID APP_STORE_CONNECT_API_KEY_ID APP_STORE_CONNECT_API_ISSUER_ID APP_STORE_CONNECT_API_PRIVATE_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+
+      - name: Install JavaScript dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify source and dependency health
+        run: |
+          npm run typecheck
+          npx expo install --check
+          npm audit --audit-level=low
+
+      - name: Generate native iOS project
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Install CocoaPods
+        working-directory: ios
+        run: pod install --repo-update
+
+      - name: Prepare App Store Connect API key
+        run: |
+          set -euo pipefail
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8"
+          printf '%s' "$APP_STORE_CONNECT_API_PRIVATE_KEY" > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+          echo "ASC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+
+      - name: Find app workspace and scheme
+        run: |
+          set -euo pipefail
+          WORKSPACE="$(find ios -maxdepth 2 -name '*.xcworkspace' -print -quit)"
+          test -n "$WORKSPACE"
+          xcodebuild -list -json -workspace "$WORKSPACE" > "$RUNNER_TEMP/xcode-list.json"
+          SCHEME="$(WORKSPACE_PATH="$WORKSPACE" node -e 'const path=require("node:path");const d=require(process.env.RUNNER_TEMP+"/xcode-list.json");const t=d.workspace??d.project;const schemes=t?.schemes??[];const name=path.basename(process.env.WORKSPACE_PATH,".xcworkspace");const app=schemes.find(s=>s===name)||schemes.find(s=>!s.startsWith("Pods-")&&!["boost","ReactNativeDependencies","EXManifests","EXUpdates"].includes(s));if(!app){console.error("No app scheme found:",schemes);process.exit(2)}process.stdout.write(app)')"
+          echo "IOS_WORKSPACE=$WORKSPACE" >> "$GITHUB_ENV"
+          echo "IOS_SCHEME=$SCHEME" >> "$GITHUB_ENV"
+          echo "Using scheme: $SCHEME"
+
+      - name: Archive signed iOS app with automatic Apple signing
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -workspace "$IOS_WORKSPACE" \
+            -scheme "$IOS_SCHEME" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/FitnessPro.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            PRODUCT_BUNDLE_IDENTIFIER=com.danat.fitnesspro \
+            archive
+
+      - name: Export App Store IPA
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>destination</key>
+            <string>export</string>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>signingStyle</key>
+            <string>automatic</string>
+            <key>teamID</key>
+            <string>$APPLE_TEAM_ID</string>
+            <key>uploadSymbols</key>
+            <true/>
+          </dict>
+          PLIST
+          xcodebuild \
+            -exportArchive \
+            -archivePath "$RUNNER_TEMP/FitnessPro.xcarchive" \
+            -exportPath "$RUNNER_TEMP/FitnessPro-export" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID"
+          test -s "$RUNNER_TEMP/FitnessPro-export/FitnessPro.ipa" || find "$RUNNER_TEMP/FitnessPro-export" -maxdepth 1 -name '*.ipa' -print -quit | grep -q .
+
+      - name: Upload signed App Store IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fitness-Pro-App-Store-IPA
+          path: ${{ runner.temp }}/FitnessPro-export/*.ipa
+          if-no-files-found: error
+          retention-days: 14
