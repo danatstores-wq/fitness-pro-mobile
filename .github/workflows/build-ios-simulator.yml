@@ -1,0 +1,124 @@
+name: Build FITNESS PRO iOS Simulator
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "App.tsx"
+      - "app.json"
+      - "package.json"
+      - "package-lock.json"
+      - "src/**"
+      - "plugins/**"
+      - ".github/workflows/build-ios-simulator.yml"
+      - ".github/workflows/validate-mobile.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  ios-simulator:
+    name: Generate and compile the iOS app
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
+      EXPO_PUBLIC_ADMOB_USE_TEST_ADS: "true"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.3.0"
+          cache: npm
+
+      - name: Verify Firebase API key is configured
+        run: |
+          if [ -z "$EXPO_PUBLIC_FIREBASE_API_KEY" ]; then
+            echo "::error::Missing EXPO_PUBLIC_FIREBASE_API_KEY in repository Actions secrets."
+            exit 1
+          fi
+
+      - name: Install JavaScript dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify TypeScript
+        run: npm run typecheck
+
+      - name: Generate the native iOS project
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Install iOS CocoaPods
+        working-directory: ios
+        run: pod install --repo-update
+
+      - name: Verify generated iOS privacy and capability configuration
+        run: |
+          set -euo pipefail
+          INFO_PLIST="$(find ios -type f -name Info.plist -not -path '*/Pods/*' -print -quit)"
+          ENTITLEMENTS="$(find ios -type f -name '*.entitlements' -not -path '*/Pods/*' -print -quit)"
+          PROJECT_FILE="$(find ios -type f -name project.pbxproj -print -quit)"
+          test -n "$INFO_PLIST"
+          test -n "$ENTITLEMENTS"
+          test -n "$PROJECT_FILE"
+          /usr/libexec/PlistBuddy -c 'Print :GADApplicationIdentifier' "$INFO_PLIST"
+          /usr/libexec/PlistBuddy -c 'Print :NSUserTrackingUsageDescription' "$INFO_PLIST"
+          /usr/libexec/PlistBuddy -c 'Print :NSHealthShareUsageDescription' "$INFO_PLIST"
+          grep -q 'com.apple.developer.healthkit' "$ENTITLEMENTS"
+          if /usr/libexec/PlistBuddy -c 'Print :NSHealthUpdateUsageDescription' "$INFO_PLIST" >/dev/null 2>&1; then
+            echo "::error::Unexpected HealthKit write-access usage description."
+            exit 1
+          fi
+          grep -q 'IPHONEOS_DEPLOYMENT_TARGET = 16.4' "$PROJECT_FILE"
+          echo "iOS app identifier, AdMob disclosure, HealthKit read-only access and deployment target verified."
+
+      - name: Find generated workspace and scheme
+        id: ios-project
+        run: |
+          set -euo pipefail
+          WORKSPACE="$(find ios -maxdepth 2 -name '*.xcworkspace' -print -quit)"
+          test -n "$WORKSPACE"
+          xcodebuild -list -json -workspace "$WORKSPACE" > "$RUNNER_TEMP/xcode-list.json"
+          node <<'NODE'
+          const fs = require("node:fs");
+          const data = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/xcode-list.json", "utf8"));
+          const target = data.workspace ?? data.project;
+          const schemes = target?.schemes ?? [];
+          if (!schemes.length) throw new Error("Xcode did not report a buildable scheme.");
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `workspace=${process.env.WORKSPACE_PATH}\nscheme=${schemes[0]}\n`);
+          NODE
+        env:
+          WORKSPACE_PATH: ${{ steps.ios-project.outputs.workspace }}
+
+      - name: Compile for iOS Simulator
+        run: |
+          set -euo pipefail
+          WORKSPACE="$(find ios -maxdepth 2 -name '*.xcworkspace' -print -quit)"
+          SCHEME="$(node -e 'const d=require(process.env.RUNNER_TEMP+"/xcode-list.json");process.stdout.write((d.workspace??d.project).schemes[0])')"
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/fitness-pro-derived" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package simulator build for inspection
+        run: |
+          set -euo pipefail
+          APP_PATH="$(find "$RUNNER_TEMP/fitness-pro-derived/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)"
+          test -n "$APP_PATH"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$RUNNER_TEMP/Fitness-Pro-iOS-Simulator.zip"
+
+      - name: Upload iOS Simulator build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fitness-Pro-iOS-Simulator
+          path: ${{ runner.temp }}/Fitness-Pro-iOS-Simulator.zip
+          if-no-files-found: error
+          retention-days: 14
