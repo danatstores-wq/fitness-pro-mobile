@@ -21,12 +21,17 @@ permissions:
 jobs:
   ios-simulator:
     name: Generate and compile the iOS app
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
     env:
       EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
       EXPO_PUBLIC_ADMOB_USE_TEST_ADS: "true"
     steps:
+      - name: Report Apple toolchain
+        run: |
+          xcode-select -p
+          swift --version
+
       - name: Check out repository
         uses: actions/checkout@v4
 
