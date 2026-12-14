@@ -10,6 +10,10 @@
 - Profile-photo selection uses the iOS system Photos picker. It does not request broad photo-library authorization; Apple documents that apps using the system picker do not need photo-library permission.
 - The camera is used for barcode scanning only. Microphone access is disabled, and the native configuration checks enforce that no microphone permission is requested.
 - The app has a privacy policy and a public account-deletion request page.
+- Android and iOS share the same React Native application screens and local data layer. The feature set includes the dashboard, profile and body metrics, calorie/macronutrient estimates, food diary and food catalogue, custom meals, meal planning, barcode product lookup, weight history/progress, activity tracking, goals, challenges, and meal/water reminders in English, Arabic and French.
+- Platform-specific integrations preserve the same user-facing functionality: iOS uses Apple HealthKit for read-only step counts; Android uses Health Connect for read-only step counts. Both use the same JavaScript health API and request only step-count read access.
+- Both platforms use the same banner/interstitial ad placements and consent logic, with separate platform-specific AdMob app and ad-unit IDs.
+- Fitness features are available without creating an account. Firebase registration/sign-in is optional and is used for account management and account-deletion requests, not to unlock the local fitness features.
 - The app's in-app account deletion flow records a request, clears local fitness data where possible and signs the user out. DANAT must still process the Firebase account and server-side records using the documented deletion procedure.
 - The repository validation workflow generates the iOS native project and checks the generated Info.plist, HealthKit entitlement and deployment target.
 - `.github/workflows/build-ios-simulator.yml` compiles the native iOS app on a GitHub-hosted macOS runner without requiring a personal Mac.
