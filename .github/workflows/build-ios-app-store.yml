@@ -2,6 +2,12 @@ name: Build Fitness Pro App Store IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      upload_to_app_store:
+        description: Upload the signed IPA to App Store Connect after building
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -120,7 +126,18 @@ jobs:
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
             -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID"
-          test -s "$RUNNER_TEMP/FitnessPro-export/FitnessPro.ipa" || find "$RUNNER_TEMP/FitnessPro-export" -maxdepth 1 -name '*.ipa' -print -quit | grep -q .
+          IPA_PATH="$(find "$RUNNER_TEMP/FitnessPro-export" -maxdepth 1 -name '*.ipa' -print -quit)"
+          test -n "$IPA_PATH" && test -s "$IPA_PATH"
+          echo "IPA_PATH=$IPA_PATH" >> "$GITHUB_ENV"
+
+      - name: Upload to App Store Connect for TestFlight processing
+        if: ${{ inputs.upload_to_app_store }}
+        run: |
+          xcrun iTMSTransporter -m upload \
+            -assetFile "$IPA_PATH" \
+            -apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
+            -apiIssuer "$APP_STORE_CONNECT_API_ISSUER_ID" \
+            -v informational
 
       - name: Upload signed App Store IPA
         uses: actions/upload-artifact@v4
