@@ -1,0 +1,51 @@
+name: Align Expo SDK package versions
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/align-expo-versions.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  align:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
+      EXPO_PUBLIC_ADMOB_USE_TEST_ADS: "true"
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.3.0"
+      - name: Verify Firebase API key is configured
+        run: test -n "$EXPO_PUBLIC_FIREBASE_API_KEY"
+      - name: Install current lockfile
+        run: npm ci --no-audit --no-fund
+      - name: Align packages with the installed Expo SDK
+        run: npx expo install --fix
+      - name: Verify TypeScript, Expo package versions and dependency security
+        run: |
+          npm run typecheck
+          npx expo install --check
+          npm audit --audit-level=low
+      - name: Commit compatible package versions to main
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- package.json package-lock.json; then
+            echo "Expo package versions were already aligned."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "Align dependencies with Expo SDK 58"
+          git push origin HEAD:main
