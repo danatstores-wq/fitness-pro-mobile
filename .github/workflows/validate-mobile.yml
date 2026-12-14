@@ -95,6 +95,31 @@ jobs:
           grep -q "GADApplicationIdentifier" "$INFO_PLIST"
           grep -q "NSUserTrackingUsageDescription" "$INFO_PLIST"
           grep -q "com.apple.developer.healthkit" "$ENTITLEMENTS"
+          python3 - "$INFO_PLIST" "$ENTITLEMENTS" <<'PY'
+          import plistlib, sys
+          with open(sys.argv[1], "rb") as file:
+              info = plistlib.load(file)
+          with open(sys.argv[2], "rb") as file:
+              entitlements = plistlib.load(file)
+          if entitlements.get("com.apple.developer.healthkit") is not True:
+              raise SystemExit("HealthKit entitlement must be enabled for read-only step access.")
+          if "com.apple.developer.healthkit.background-delivery" in entitlements:
+              raise SystemExit("Background HealthKit delivery is not used and must remain disabled.")
+          if "com.apple.developer.healthkit.access" in entitlements:
+              raise SystemExit("Clinical Health Records access is not used and must remain disabled.")
+          required = info.get("UIRequiredDeviceCapabilities", [])
+          if isinstance(required, dict):
+              healthkit_required = required.get("healthkit") is True
+          else:
+              healthkit_required = "healthkit" in required
+          if healthkit_required:
+              raise SystemExit("HealthKit must not be a required device capability; iPad support is enabled and step counting is optional.")
+          if not info.get("NSHealthShareUsageDescription"):
+              raise SystemExit("Missing HealthKit read purpose string.")
+          if "NSHealthUpdateUsageDescription" in info:
+              raise SystemExit("The app must not request HealthKit write access.")
+          print("PASS: HealthKit read-only entitlement is enabled without restricting iPad installation or requesting background/clinical/write access.")
+          PY
           grep -q "IPHONEOS_DEPLOYMENT_TARGET = 16.4" "$PROJECT_FILE"
           if grep -q "NSHealthUpdateUsageDescription" "$INFO_PLIST"; then
             echo "::error::The app should not request HealthKit write permission."
