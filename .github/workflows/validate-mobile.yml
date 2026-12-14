@@ -94,6 +94,14 @@ jobs:
           grep -q "NSCameraUsageDescription" "$INFO_PLIST"
           grep -q "GADApplicationIdentifier" "$INFO_PLIST"
           grep -q "NSUserTrackingUsageDescription" "$INFO_PLIST"
+          python3 - "$INFO_PLIST" <<'PY'
+          import plistlib, sys
+          with open(sys.argv[1], "rb") as file:
+              info = plistlib.load(file)
+          if info.get("ITSAppUsesNonExemptEncryption") is not False:
+              raise SystemExit("Expected ITSAppUsesNonExemptEncryption=false for exempt system-provided HTTPS/TLS only.")
+          print("PASS: App Store export-compliance flag declares no non-exempt encryption.")
+          PY
           grep -q "com.apple.developer.healthkit" "$ENTITLEMENTS"
           python3 - "$INFO_PLIST" "$ENTITLEMENTS" <<'PY'
           import plistlib, sys
