@@ -25,7 +25,7 @@ type Props = {
 const copy = {
   en: {
     verificationTitle: "Verify your email", verificationBody: "We sent a verification link to", resend: "Resend verification email", checkVerified: "I have verified — check again", verificationSent: "Verification email sent. Check your inbox and spam folder.", verificationFailed: "Your account was created, but Firebase could not send the verification email. Tap Resend verification email and check the error if it fails again.", notVerified: "Your email is not verified yet. Open the link in the email, then check again.",
-    title: "Create your free account", subtitle: "Register or log in to unlock Fitness Pro.",
+    title: "Your Fitness Pro account", subtitle: "An account is optional. Sign in or register to manage your account settings; all fitness features work without an account.",
     register: "Create account", login: "Log in", email: "Email address", password: "Password",
     confirm: "Confirm password", remember: "Remember me on this device", forgot: "Forgot password?",
     create: "Create account", submit: "Log in", reset: "Send reset email", back: "Back",
@@ -38,7 +38,7 @@ const copy = {
   },
   fr: {
     verificationTitle: "Vérifiez votre e-mail", verificationBody: "Nous avons envoyé un lien de vérification à", resend: "Renvoyer l’e-mail de vérification", checkVerified: "J’ai vérifié — vérifier à nouveau", verificationSent: "E-mail de vérification envoyé. Vérifiez votre boîte de réception et les courriers indésirables.", verificationFailed: "Votre compte a été créé, mais Firebase n’a pas pu envoyer l’e-mail. Appuyez sur Renvoyer l’e-mail de vérification.", notVerified: "Votre adresse n’est pas encore vérifiée. Ouvrez le lien reçu, puis réessayez.",
-    title: "Créez votre compte gratuit", subtitle: "Inscrivez-vous ou connectez-vous pour débloquer Fitness Pro.",
+    title: "Votre compte Fitness Pro", subtitle: "Le compte est facultatif. Connectez-vous ou inscrivez-vous pour gérer les paramètres du compte ; toutes les fonctions fitness restent accessibles sans compte.",
     register: "Créer un compte", login: "Se connecter", email: "Adresse e-mail", password: "Mot de passe",
     confirm: "Confirmer le mot de passe", remember: "Se souvenir de moi sur cet appareil", forgot: "Mot de passe oublié ?",
     create: "Créer un compte", submit: "Se connecter", reset: "Envoyer l’e-mail de réinitialisation", back: "Retour",
@@ -51,7 +51,7 @@ const copy = {
   },
   ar: {
     verificationTitle: "تحقق من بريدك الإلكتروني", verificationBody: "أرسلنا رابط التحقق إلى", resend: "إعادة إرسال رسالة التحقق", checkVerified: "تحققت من بريدي — تحقق مرة أخرى", verificationSent: "تم إرسال رسالة التحقق. افحص صندوق الوارد والرسائل غير المرغوب فيها.", verificationFailed: "تم إنشاء حسابك، لكن Firebase لم يتمكن من إرسال رسالة التحقق. اضغط على إعادة إرسال رسالة التحقق.", notVerified: "لم يتم التحقق من بريدك بعد. افتح الرابط في الرسالة ثم أعد المحاولة.",
-    title: "أنشئ حسابك المجاني", subtitle: "سجّل أو ادخل إلى حسابك لفتح جميع ميزات Fitness Pro.",
+    title: "حساب Fitness Pro", subtitle: "الحساب اختياري. سجّل الدخول أو أنشئ حساباً لإدارة إعداداته؛ جميع ميزات اللياقة متاحة دون حساب.",
     register: "إنشاء حساب", login: "تسجيل الدخول", email: "البريد الإلكتروني", password: "كلمة المرور",
     confirm: "تأكيد كلمة المرور", remember: "تذكرني على هذا الجهاز", forgot: "نسيت كلمة المرور؟",
     create: "إنشاء حساب", submit: "تسجيل الدخول", reset: "إرسال رابط إعادة التعيين", back: "رجوع",
