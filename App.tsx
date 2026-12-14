@@ -353,10 +353,10 @@ function FitnessProApp() {
   const confirmAccountDeletionRequest = () => {
     const title = language === "ar" ? "طلب حذف الحساب" : language === "fr" ? "Demander la suppression du compte" : "Request account deletion";
     const message = language === "ar"
-      ? "سيتم إرسال طلب حذف حسابك إلى DANAT ثم تسجيل خروجك. وسيتم حذف ملفك المحلي والسجل الغذائي والأطعمة المضافة والممسوحة والقياسات والأهداف والخطط والتذكيرات وسجلات النشاط والصورة من هذا الجهاز. لا يمكن التراجع عن ذلك."
+      ? "سيتم إرسال طلب حذف حسابك إلى DANAT ثم تسجيل خروجك. وسيتم حذف ملفك المحلي والسجل الغذائي والأطعمة المضافة والممسوحة والقياسات والأهداف والخطط والتذكيرات وسجلات النشاط وتسجيلات التحديات والصورة من هذا الجهاز. لا يمكن التراجع عن ذلك."
       : language === "fr"
-        ? "Votre demande sera envoyée à DANAT, puis vous serez déconnecté. Le profil local, le journal alimentaire, les aliments ajoutés ou scannés, les mesures, les objectifs, les plans, les rappels, les activités et la photo seront effacés de cet appareil. Cette action est irréversible."
-        : "Your request will be sent to DANAT and you will be signed out. Your local profile, food diary, custom and scanned foods, measurements, goals, meal plans, reminders, activity logs and profile photo will also be erased from this device. This cannot be undone.";
+        ? "Votre demande sera envoyée à DANAT, puis vous serez déconnecté. Le profil local, le journal alimentaire, les aliments ajoutés ou scannés, les mesures, les objectifs, les plans, les rappels, les activités, les participations aux défis et la photo seront effacés de cet appareil. Cette action est irréversible."
+        : "Your request will be sent to DANAT and you will be signed out. Your local profile, food diary, custom and scanned foods, measurements, goals, meal plans, reminders, activity logs, challenge check-ins and profile photo will also be erased from this device. This cannot be undone.";
     const submit = () => void performAccountDeletionRequest();
     if (Platform.OS === "web") {
       if (typeof window !== "undefined" && window.confirm(title + "\n\n" + message)) submit();
