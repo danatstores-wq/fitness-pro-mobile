@@ -51,7 +51,7 @@
         "expo-camera",
         {
           "cameraPermission": "Allow Fitness Pro to scan packaged food barcodes.",
-          "microphonePermission": "Allow Fitness Pro to use the microphone only when recording video.",
+          "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
         }
