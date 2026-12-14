@@ -31,7 +31,7 @@ Complete these items in the Apple Developer and App Store Connect websites using
 5. Add the privacy policy URL: https://danatstores-wq.github.io/fitness-pro-mobile/privacy-policy.html
 6. Add the account deletion URL: https://danatstores-wq.github.io/fitness-pro-mobile/account-deletion.html
 7. Configure App Store screenshots, description, keywords and age rating. After the GitHub Pages deployment succeeds, use this support page as the Support URL: https://danatstores-wq.github.io/fitness-pro-mobile/support.html.
-8. In AdMob, confirm that the iOS app is registered and that the configured iOS ad unit IDs belong to that app. Confirm the app-ads.txt setup for the publisher account if required by AdMob.
+8. In AdMob, confirm that the iOS app is registered and that the configured iOS ad unit IDs belong to that app. Set the maximum ad content rating to match the App Store age rating, verify AdChoices/report-ad controls, and confirm the app-ads.txt setup for the publisher account if required by AdMob.
 9. Review the Apple HealthKit and advertising consent flows on a real iPhone before submission.
 
 ## GitHub validation and build
@@ -49,6 +49,8 @@ Complete these items in the Apple Developer and App Store Connect websites using
 - Complete a signed distribution archive and upload it to App Store Connect.
 - Test installation, sign-in/registration, policy acceptance, account deletion, UMP consent, banner/interstitial behavior, barcode scanning, reminders and HealthKit step reading on a physical iPhone.
 - Complete App Store Connect privacy, metadata and review-information forms.
+- Set and publish a deletion-completion timeframe that DANAT can reliably meet. The in-app confirmation and account-deletion page must tell users how long manual processing takes, and the operator must send confirmation when deletion is complete.
+- Prepare a verified App Review account for optional account-management features, or provide clear review notes explaining that the complete fitness feature set is available without login. Do not make reviewers depend on an unverified email flow.
 
 A GitHub-hosted macOS runner can compile and archive the project; a local Mac is not required for those CI tasks. Real-device testing and final App Store review checks remain necessary.
 
