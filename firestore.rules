@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Immutable, per-user policy acceptance evidence.
+    // Per-user policy acceptance evidence; users may remove only their own record during account deletion.
     match /policyAcceptances/{userId}/versions/{policyVersion} {
       allow create: if request.auth != null
         && request.auth.uid == userId
@@ -34,8 +34,7 @@ service cloud.firestore {
       allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
-    // A signed-in user may submit one account-deletion request for their own account.
-    // The support team processes the request using Firebase Admin privileges.
+    // Legacy request records are readable/deletable only by their owner during migration.
     match /accountDeletionRequests/{userId} {
       allow create: if request.auth != null
         && request.auth.uid == userId
