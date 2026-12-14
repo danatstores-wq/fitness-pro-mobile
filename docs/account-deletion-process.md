@@ -11,17 +11,13 @@ The Worker verifies the Firebase ID token, checks that the signed-in user has a 
 1. Open Google Cloud Console for project `fitness-pro-by-danat`.
 2. Ensure the Identity Toolkit API is enabled.
 3. Create a dedicated service account named `fitness-pro-account-deletion`.
-4. Grant the service account the permissions it needs. Prefer a project-level custom IAM role containing only:
-   - `firebaseauth.users.delete`
-   - `datastore.entities.get`
-   - `datastore.entities.delete`
-   - `datastore.databases.get`
-   - `firebase.projects.get`
-   - `resourcemanager.projects.get`
-   - `resourcemanager.projects.list`
+4. Grant the service account a project-level custom IAM role with only these three permissions:
+   - `firebaseauth.users.delete` — delete the Firebase Authentication account.
+   - `datastore.entities.get` — verify the signed-in user's pending deletion request.
+   - `datastore.entities.delete` — delete the user's policy-acceptance and request documents.
 
-   If you cannot create a custom role, the predefined **Firebase Authentication Admin** (`roles/firebaseauth.admin`) and **Cloud Datastore User** (`roles/datastore.user`) roles contain the required permissions but are broader than necessary.
-5. Create a JSON key for this service account and download it securely. Do not commit it to GitHub or send it in chat.
+   Avoid granting Project Owner, Editor, Firebase Admin, or other broad roles. The Worker does not need permission to read other users' records or modify app data.
+5. Create a JSON key for this service account and download it securely. Add its complete contents to Cloudflare as the Worker secret `GOOGLE_SERVICE_ACCOUNT_JSON`. Never commit it to GitHub, put it in app configuration, or send it in chat. Restrict access to the Cloudflare account and rotate the key immediately if it is exposed.
 
 These IAM roles provide the permissions used by the APIs; they do not require Cloud Functions, a Firebase Blaze upgrade, or a Cloudflare paid plan. Do not enable billing or upgrade the Firebase plan for this setup. Google Cloud IAM role details: https://cloud.google.com/iam/docs/roles-permissions/firebaseauth and https://cloud.google.com/iam/docs/roles-permissions/firestore.
 
