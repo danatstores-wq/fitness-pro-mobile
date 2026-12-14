@@ -46,7 +46,7 @@ A GitHub-hosted macOS runner can compile and archive the project; a local Mac is
 
 ## Signed App Store build from GitHub
 
-A manual workflow is now available at **Actions → Build Fitness Pro App Store IPA → Run workflow**. It uses GitHub-hosted macOS, automatic Apple signing and the App Store Connect API. It produces a signed IPA artifact; it does not automatically submit the app for review.
+A manual workflow is now available at **Actions → Build Fitness Pro App Store IPA → Run workflow**. It uses GitHub-hosted macOS, automatic Apple signing and the App Store Connect API. It produces a signed IPA artifact. The manual workflow has an optional `upload_to_app_store` input; leave it false to keep the IPA as an artifact, or set it true to upload the IPA to App Store Connect for TestFlight processing. Uploading does not submit the app for App Review.
 
 Before running it, add these repository Actions secrets under Settings → Secrets and variables → Actions:
 
