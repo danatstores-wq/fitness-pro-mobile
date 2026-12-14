@@ -10,11 +10,13 @@ import {
   setPersistence,
   createUserWithEmailAndPassword,
   deleteUser,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
   signInWithEmailAndPassword,
   signOut,
   type User,
 } from "firebase/auth";
-import { doc, getDoc, getFirestore, serverTimestamp, setDoc } from "firebase/firestore";
+import { deleteDoc, doc, getFirestore, serverTimestamp, setDoc } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY ?? "",
@@ -82,35 +84,28 @@ export async function signInWithEmail(email: string, password: string, remember:
   const auth = getFirebaseAuth();
   await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
   const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
-  try {
-    const pending = await getDoc(doc(getFirestore(getApp()), "accountDeletionRequests", credential.user.uid));
-    if (pending.exists()) {
-      await signOut(auth);
-      throw new Error("This account has a pending deletion request. Contact IT@danat-gulf.com for confirmation.");
-    }
-  } catch (error) {
-    if (error instanceof Error && error.message.includes("pending deletion request")) throw error;
-    await signOut(auth).catch(() => undefined);
-    throw new Error("We could not verify your account status. Please try signing in again.");
-  }
   return credential;
 }
 
-export async function requestAccountDeletion() {
+export async function deleteAccount(password: string) {
   const auth = getFirebaseAuth();
   const user = auth.currentUser;
-  if (!user) throw new Error("auth/no-current-user");
+  if (!user || !user.email) throw new Error("auth/no-current-user");
+  if (!password) throw new Error("auth/missing-password");
+
+  // Require the user's current password before deleting any account data.
+  const credential = EmailAuthProvider.credential(user.email, password);
+  await reauthenticateWithCredential(user, credential);
+
   const db = getFirestore(getApp());
-  const requestRef = doc(db, "accountDeletionRequests", user.uid);
-  const existing = await getDoc(requestRef);
-  if (existing.exists()) return { alreadyPending: true };
-  await setDoc(requestRef, {
-    uid: user.uid,
-    email: user.email ?? "",
-    requestedAt: serverTimestamp(),
-    status: "pending",
-  });
-  return { alreadyPending: false };
+  // Remove the immutable policy-acceptance record and any legacy pending
+  // request created by an earlier version of the app.
+  await deleteDoc(doc(db, "policyAcceptances", user.uid, "versions", CURRENT_POLICY_VERSION));
+  await deleteDoc(doc(db, "accountDeletionRequests", user.uid));
+
+  // Firebase Auth deletion requires a recent sign-in; reauthentication above
+  // satisfies that requirement and deletes only the currently signed-in UID.
+  await deleteUser(user);
 }
 
 export async function resendVerificationEmail() {
