@@ -61,6 +61,52 @@ jobs:
       - name: Generate native iOS project
         run: npx expo prebuild --platform ios --no-install
 
+      - name: Verify generated iOS release capabilities and privacy declarations
+        run: |
+          set -euo pipefail
+          INFO_PLIST="$(find ios -type f -name Info.plist -not -path '*/Pods/*' -print -quit)"
+          ENTITLEMENTS="$(find ios -type f -name '*.entitlements' -not -path '*/Pods/*' -print -quit)"
+          PRIVACY_MANIFEST="$(find ios -type f -name PrivacyInfo.xcprivacy -not -path '*/Pods/*' -print -quit)"
+          PROJECT_FILE="$(find ios -type f -name project.pbxproj -print -quit)"
+          test -n "$INFO_PLIST" && test -n "$ENTITLEMENTS" && test -n "$PRIVACY_MANIFEST" && test -n "$PROJECT_FILE"
+          /usr/libexec/PlistBuddy -c 'Print :GADApplicationIdentifier' "$INFO_PLIST"
+          /usr/libexec/PlistBuddy -c 'Print :NSUserTrackingUsageDescription' "$INFO_PLIST"
+          /usr/libexec/PlistBuddy -c 'Print :NSHealthShareUsageDescription' "$INFO_PLIST"
+          /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$INFO_PLIST"
+          python3 - "$INFO_PLIST" "$ENTITLEMENTS" "$PRIVACY_MANIFEST" <<'PY'
+          import plistlib, sys
+          with open(sys.argv[1], "rb") as f:
+              info = plistlib.load(f)
+          with open(sys.argv[2], "rb") as f:
+              entitlements = plistlib.load(f)
+          with open(sys.argv[3], "rb") as f:
+              privacy = plistlib.load(f)
+          if info.get("ITSAppUsesNonExemptEncryption") is not False:
+              raise SystemExit("Expected ITSAppUsesNonExemptEncryption=false.")
+          if not info.get("NSHealthShareUsageDescription") or not info.get("NSCameraUsageDescription"):
+              raise SystemExit("Missing HealthKit or camera purpose string.")
+          if "NSHealthUpdateUsageDescription" in info or "NSMicrophoneUsageDescription" in info or "NSPhotoLibraryUsageDescription" in info:
+              raise SystemExit("Unexpected HealthKit write, microphone, or broad photo-library permission.")
+          if entitlements.get("com.apple.developer.healthkit") is not True:
+              raise SystemExit("HealthKit read entitlement is missing.")
+          if "com.apple.developer.healthkit.background-delivery" in entitlements or "com.apple.developer.healthkit.access" in entitlements:
+              raise SystemExit("Unexpected HealthKit background-delivery or clinical-record entitlement.")
+          apis = {item["NSPrivacyAccessedAPIType"]: set(item["NSPrivacyAccessedAPITypeReasons"]) for item in privacy.get("NSPrivacyAccessedAPITypes", [])}
+          for api, reason in {
+              "NSPrivacyAccessedAPICategoryUserDefaults": "CA92.1",
+              "NSPrivacyAccessedAPICategoryFileTimestamp": "C617.1",
+          }.items():
+              if reason not in apis.get(api, set()):
+                  raise SystemExit(f"Missing privacy-manifest reason: {api} / {reason}")
+          collected = {item["NSPrivacyCollectedDataType"]: item for item in privacy.get("NSPrivacyCollectedDataTypes", [])}
+          for kind in ("NSPrivacyCollectedDataTypeEmailAddress", "NSPrivacyCollectedDataTypeUserID"):
+              item = collected.get(kind)
+              if not item or item.get("NSPrivacyCollectedDataTypeLinked") is not True or item.get("NSPrivacyCollectedDataTypeTracking") is not False:
+                  raise SystemExit(f"Missing or incorrect account-data declaration: {kind}")
+          print("PASS: release Info.plist, HealthKit read-only entitlement, camera permissions, export declaration and app privacy manifest.")
+          PY
+          grep -q 'IPHONEOS_DEPLOYMENT_TARGET = 16.4' "$PROJECT_FILE"
+
       - name: Install CocoaPods
         working-directory: ios
         run: pod install
