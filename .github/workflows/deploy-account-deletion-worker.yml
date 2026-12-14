@@ -27,6 +27,10 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN GitHub secret."; exit 1; }
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID GitHub secret."; exit 1; }
 
+      - name: Check Worker JavaScript syntax
+        working-directory: cloudflare/account-deletion-worker
+        run: node --check src/index.js
+
       - name: Deploy Worker to Cloudflare Workers Free
         working-directory: cloudflare/account-deletion-worker
         env:
