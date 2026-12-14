@@ -85,6 +85,8 @@ jobs:
           PROJECT_FILE="$(find ios -type f -name project.pbxproj | head -n 1)"
           test -n "$INFO_PLIST" && test -n "$ENTITLEMENTS" && test -n "$PROJECT_FILE"
           grep -q "NSHealthShareUsageDescription" "$INFO_PLIST"
+          grep -q "NSCameraUsageDescription" "$INFO_PLIST"
+          grep -q "NSPhotoLibraryUsageDescription" "$INFO_PLIST"
           grep -q "GADApplicationIdentifier" "$INFO_PLIST"
           grep -q "NSUserTrackingUsageDescription" "$INFO_PLIST"
           grep -q "com.apple.developer.healthkit" "$ENTITLEMENTS"
