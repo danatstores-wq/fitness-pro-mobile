@@ -13,6 +13,7 @@ on:
       - "plugins/**"
       - ".github/workflows/build-ios-simulator.yml"
       - ".github/workflows/validate-mobile.yml"
+      - "docs/IOS_APP_STORE_RELEASE.md"
 
 permissions:
   contents: read
