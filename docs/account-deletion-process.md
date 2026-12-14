@@ -28,7 +28,7 @@ These IAM roles provide the permissions used by the APIs; they do not require Cl
 3. The deployment workflow copies the existing `EXPO_PUBLIC_FIREBASE_API_KEY` GitHub secret into the Worker as `FIREBASE_API_KEY` automatically.
 4. Set the Cloudflare Worker secret `GOOGLE_SERVICE_ACCOUNT_JSON` to the complete JSON key downloaded above. This is the only Firebase administrator credential and must stay in Cloudflare's encrypted Worker secrets.
 5. Keep `APP_ORIGIN` set to `https://danatstores-wq.github.io`. Native iOS/Android requests do not send a browser Origin header; the endpoint still requires a valid Firebase bearer token and a matching pending request.
-6. Copy the deployed Worker URL and add it to GitHub Actions secrets as `EXPO_PUBLIC_ACCOUNT_DELETION_WORKER_URL`. The App Store IPA workflow requires this secret at build time.
+6. Copy the deployed Worker URL and add it to GitHub Actions secrets as `EXPO_PUBLIC_ACCOUNT_DELETION_WORKER_URL`. Both the GitHub Pages web build and App Store IPA workflow read this secret at build time.
 
 ## What is deleted
 
