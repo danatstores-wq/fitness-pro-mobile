@@ -2,19 +2,6 @@ name: Build FITNESS PRO iOS Simulator
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "App.tsx"
-      - "app.json"
-      - "package.json"
-      - "package-lock.json"
-      - "src/**"
-      - "plugins/**"
-      - ".github/workflows/build-ios-simulator.yml"
-      - ".github/workflows/validate-mobile.yml"
-      - "docs/IOS_APP_STORE_RELEASE.md"
-
 permissions:
   contents: read
 
