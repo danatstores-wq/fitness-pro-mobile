@@ -43,3 +43,21 @@ Complete these items in the Apple Developer and App Store Connect websites using
 - Complete App Store Connect privacy, metadata and review-information forms.
 
 A GitHub-hosted macOS runner can compile and archive the project; a local Mac is not required for those CI tasks. Real-device testing and final App Store review checks remain necessary.
+
+## Signed App Store build from GitHub
+
+A manual workflow is now available at **Actions → Build Fitness Pro App Store IPA → Run workflow**. It uses GitHub-hosted macOS, automatic Apple signing and the App Store Connect API. It produces a signed IPA artifact; it does not automatically submit the app for review.
+
+Before running it, add these repository Actions secrets under Settings → Secrets and variables → Actions:
+
+- `APPLE_TEAM_ID`: the 10-character Team ID shown in Apple Developer → Membership details.
+- `APP_STORE_CONNECT_API_KEY_ID`: the Key ID of an App Store Connect API key.
+- `APP_STORE_CONNECT_API_ISSUER_ID`: the Issuer ID shown on the App Store Connect API keys page.
+- `APP_STORE_CONNECT_API_PRIVATE_KEY`: the complete contents of the downloaded `.p8` private-key file. Keep it in GitHub Secrets; never commit it or paste it into chat.
+- `EXPO_PUBLIC_FIREBASE_API_KEY`: already used by the repository's validation and Android workflows.
+
+Create the App Store Connect API key from App Store Connect → Users and Access → Integrations → App Store Connect API. Use an access role that can manage app signing and provisioning (Admin is the least ambiguous choice for the automatic-signing workflow). Download the `.p8` file once and store its contents as the secret above.
+
+The App ID must be registered for `com.danat.fitnesspro` under the same Apple Developer team, with HealthKit enabled. Create the matching App Store Connect app record before the first upload. Once the secrets and identifier are ready, run the workflow and download the IPA artifact from its successful run.
+
+The app currently schedules local reminders only; remote push notifications are disabled. An APNs push key is therefore not required for the current feature set. If remote push notifications are added later, APNs configuration will be a separate task.
