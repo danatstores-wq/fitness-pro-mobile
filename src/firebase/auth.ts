@@ -115,17 +115,40 @@ export async function requestAccountDeletion() {
   const auth = getFirebaseAuth();
   const user = auth.currentUser;
   if (!user) throw new Error("auth/no-current-user");
+
+  const workerUrl = process.env.EXPO_PUBLIC_ACCOUNT_DELETION_WORKER_URL ?? "";
+  if (!workerUrl.startsWith("https://")) {
+    throw new Error("Account deletion service is not configured yet. Please contact IT@danat-gulf.com.");
+  }
+
   const db = getFirestore(getApp());
   const requestRef = doc(db, "accountDeletionRequests", user.uid);
   const existing = await getDoc(requestRef);
-  if (existing.exists()) return { alreadyPending: true };
-  await setDoc(requestRef, {
-    uid: user.uid,
-    email: user.email ?? "",
-    requestedAt: serverTimestamp(),
-    status: "pending",
+  if (!existing.exists()) {
+    await setDoc(requestRef, {
+      uid: user.uid,
+      email: user.email ?? "",
+      requestedAt: serverTimestamp(),
+      status: "pending",
+    });
+  }
+
+  // Reuse an existing pending request if a previous Worker attempt failed.
+  // The Worker verifies this user's token and deletes only this user's records.
+  const idToken = await user.getIdToken(true);
+  const response = await fetch(workerUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({}),
   });
-  return { alreadyPending: false };
+  const result = await response.json().catch(() => ({} as { error?: string }));
+  if (!response.ok || result.success !== true) {
+    throw new Error(result.error || "The account deletion service could not complete your request. Please try again.");
+  }
+  return { alreadyPending: existing.exists() };
 }
 
 export async function resendVerificationEmail() {
