@@ -29,7 +29,7 @@ Complete these items in the Apple Developer and App Store Connect websites using
 ## GitHub validation and build
 
 - The validation workflow checks TypeScript, dependency compatibility, generated Android/iOS native configuration and JS bundling.
-- The iOS Simulator workflow runs on macOS hosted by GitHub. It creates the iOS project, installs CocoaPods and compiles the app for the iOS Simulator without signing. It is a native compile check, not an App Store IPA.
+- The iOS Simulator workflow runs on a GitHub-hosted macOS 26 / Xcode 26 runner. This is required by the current Expo native dependency that uses Swift tools 6.2. It creates the iOS project, installs CocoaPods and compiles the app for the iOS Simulator without signing. It is a native compile check, not an App Store IPA.
 - An App Store distribution build additionally requires Apple signing credentials and a provisioning profile or App Store Connect API-based automatic signing. Never commit certificates, private keys, provisioning profiles or API private keys to the repository.
 
 ## Remaining release gates
