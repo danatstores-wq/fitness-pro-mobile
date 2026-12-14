@@ -101,7 +101,6 @@ function FitnessProApp() {
   const [language, setLanguage] = useState<Language>("en");
   const [showWelcome, setShowWelcome] = useState(true);
   const [authUser, setAuthUser] = useState<{ uid: string; email: string | null; emailVerified: boolean } | null>(null);
-  const [authReady, setAuthReady] = useState(false);
   const [authPromptVisible, setAuthPromptVisible] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [signOutConfirmVisible, setSignOutConfirmVisible] = useState(false);
@@ -116,12 +115,10 @@ function FitnessProApp() {
     try {
       const unsubscribe = observeAuthState(user => {
         setAuthUser(user ? { uid: user.uid, email: user.email, emailVerified: user.emailVerified } : null);
-        setAuthReady(true);
       });
       return unsubscribe;
     } catch (error) {
       console.warn("Firebase Authentication is not ready", error);
-      setAuthReady(true);
     }
   }, []);
 
