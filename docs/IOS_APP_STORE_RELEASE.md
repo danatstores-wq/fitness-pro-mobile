@@ -28,7 +28,7 @@ Complete these items in the Apple Developer and App Store Connect websites using
 4. Complete the App Privacy questionnaire from the final SDK inventory and actual data flows. Disclose account data and any advertising/consent data that the app or its partners collect and retain. Check the barcode provider's retention practices before deciding whether barcode lookup data is reportable. HealthKit/Health Connect step counts and the local fitness database stay on-device in the current implementation; Apple defines on-device-only processing as not collected for the privacy label, unless any derived data is sent off-device. Continue to explain the step-count permission and its use in the privacy policy, and never use health data for advertising.
 5. Add the privacy policy URL: https://danatstores-wq.github.io/fitness-pro-mobile/privacy-policy.html
 6. Add the account deletion URL: https://danatstores-wq.github.io/fitness-pro-mobile/account-deletion.html
-7. Configure App Store screenshots, description, keywords, support URL and age rating.
+7. Configure App Store screenshots, description, keywords and age rating. Use the published support page as the Support URL: https://danatstores-wq.github.io/fitness-pro-mobile/support.html.
 8. In AdMob, confirm that the iOS app is registered and that the configured iOS ad unit IDs belong to that app. Confirm the app-ads.txt setup for the publisher account if required by AdMob.
 9. Review the Apple HealthKit and advertising consent flows on a real iPhone before submission.
 
