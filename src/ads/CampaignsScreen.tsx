@@ -273,10 +273,11 @@ export default function CampaignsScreen({
         <Text style={styles.small}>{campaigns.length} {textFor(language, "campaigns stored", "حملة محفوظة", "campagne(s) enregistrée(s))")} · {activeNow.length} {textFor(language, "currently live", "نشطة الآن", "actuellement active(s)")}</Text>
       </View>}
 
-      {notice ? <View accessibilityRole="alert" style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></View> : null}
+      {!editorOpen && notice ? <View accessibilityRole="alert" style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></View> : null}
 
       {editorOpen && isAdmin && <View style={styles.editor}>
         <Text style={styles.adminTitle}>{editingId ? textFor(language, "Edit campaign", "تعديل الحملة", "Modifier la campagne") : textFor(language, "Create campaign", "إنشاء حملة", "Créer une campagne")}</Text>
+        {notice ? <View accessibilityRole="alert" style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></View> : null}
         <Text style={styles.fieldLabel}>Title — English</Text>
         <TextInput value={draft.titleEn} onChangeText={v=>setField("titleEn",v)} style={styles.input} placeholder="Campaign title"/>
         <Text style={styles.fieldLabel}>العنوان — العربية</Text>
