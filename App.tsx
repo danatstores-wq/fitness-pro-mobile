@@ -24,6 +24,7 @@ import useAds from "./src/ads/useAds";
 import CampaignsScreen from "./src/ads/CampaignsScreen";
 
 type Tab = "dashboard" | "diary" | "progress" | "weight" | "activity" | "goals" | "challenges" | "profile" | "contact" | "advertising";
+type LaunchCampaign = { id: string; title: Record<Language, string>; description?: Record<Language, string>; mediaType: "image" | "video"; mediaUrl: string; destinationUrl: string; startsAt: string; endsAt: string; status: "active" | "paused" };
 type Profile = {
   name: string; age: string; sex: "male" | "female"; height: string; weight: string;
   targetWeight: string; activity: "sedentary" | "light" | "moderate" | "active" | "veryActive"; ibwFormula: "devine" | "robinson";
@@ -101,6 +102,8 @@ function calculate(profile: Profile) {
 function FitnessProApp() {
   const [language, setLanguage] = useState<Language>("en");
   const [showWelcome, setShowWelcome] = useState(true);
+  const [launchCampaign, setLaunchCampaign] = useState<LaunchCampaign | null>(null);
+  const [launchCampaignVisible, setLaunchCampaignVisible] = useState(false);
   const [authUser, setAuthUser] = useState<{ uid: string; email: string | null; emailVerified: boolean } | null>(null);
   const [authPromptVisible, setAuthPromptVisible] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
@@ -129,6 +132,31 @@ function FitnessProApp() {
     const timer = setTimeout(() => setShowWelcome(false), 4000);
     return () => clearTimeout(timer);
   }, []);
+
+  // Fetch the current direct-advertiser campaign once per app launch.
+  // It is presented after the branded splash screen, without a dashboard button.
+  useEffect(() => {
+    let active = true;
+    fetch("https://danat-media-worker.danatstores.workers.dev/v1/fitness-pro/campaigns")
+      .then(async response => {
+        if (!response.ok) throw new Error("Campaign feed unavailable");
+        return response.json();
+      })
+      .then(result => {
+        if (!active) return;
+        const now = Date.now();
+        const current = (Array.isArray(result.campaigns) ? result.campaigns : []).find((campaign: LaunchCampaign) =>
+          campaign.status === "active" && Date.parse(campaign.startsAt) <= now && Date.parse(campaign.endsAt) >= now
+        );
+        setLaunchCampaign(current || null);
+      })
+      .catch(error => console.warn("Could not load launch advertisement", error));
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!showWelcome && launchCampaign) setLaunchCampaignVisible(true);
+  }, [showWelcome, launchCampaign]);
   const [tab, setTab] = useState<Tab>("dashboard");
   const [showLanguageMenu, setShowLanguageMenu] = useState(false);
   const [scannerVisible, setScannerVisible] = useState(false);
@@ -490,6 +518,26 @@ function FitnessProApp() {
       <StatusBar barStyle="dark-content" />
       <View style={styles.appFrame}>
       <Image source={require("./assets/images/background.jpg")} style={styles.appBackgroundImage} resizeMode="cover" />
+      <Modal visible={launchCampaignVisible && Boolean(launchCampaign)} animationType="fade" presentationStyle="fullScreen" onRequestClose={() => setLaunchCampaignVisible(false)}>
+        <View style={{ flex:  1, backgroundColor: "#06182B", justifyContent: "center" }}>
+          {launchCampaign?.mediaType === "image" ? <Image source={{ uri: launchCampaign.mediaUrl }} style={{ width: "100%", height: "100%", position: "absolute" }} resizeMode="contain" /> :
+            <Pressable onPress={() => launchCampaign?.mediaUrl && void Linking.openURL(launchCampaign.mediaUrl)} style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 28 }}>
+              <Ionicons name="play-circle" size={86} color="#FFD23F" />
+              <Text style={{ color: "#FFFFFF", fontSize: 17, fontWeight: "900", marginTop: 14 }}>{language === "ar" ? "شاهد الإعلان" : language === "fr" ? "Regarder la vidéo" : "Watch sponsored video"}</Text>
+            </Pressable>}
+          <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: 22, paddingBottom: 30, backgroundColor: "rgba(3,16,31,0.88)", gap: 12 }}>
+            <Text style={{ color: "#FFD23F", fontSize: 11, fontWeight: "900", letterSpacing: 2 }}>{language === "ar" ? "إعلان شريك" : language === "fr" ? "PUBLICITÉ PARTENAIRE" : "SPONSORED ADVERTISEMENT"}</Text>
+            <Text style={{ color: "#FFFFFF", fontSize: 24, fontWeight: "900", textAlign: language === "ar" ? "right" : "left" }}>{launchCampaign?.title[language]}</Text>
+            {launchCampaign?.description?.[language] ? <Text style={{ color: "#E3EDF8", fontSize: 14, lineHeight: 21, textAlign: language === "ar" ? "right" : "left" }}>{launchCampaign.description[language]}</Text> : null}
+            <Pressable onPress={() => launchCampaign?.destinationUrl && void Linking.openURL(launchCampaign.destinationUrl)} style={{ backgroundColor: "#FFD23F", borderRadius: 12, padding: 15, alignItems: "center" }}>
+              <Text style={{ color: "#092B50", fontWeight: "900" }}>{language === "ar" ? "اعرف المزيد" : language === "fr" ? "En savoir plus" : "Learn more"}</Text>
+            </Pressable>
+            <Pressable onPress={() => setLaunchCampaignVisible(false)} accessibilityRole="button" accessibilityLabel={language === "ar" ? "تخطي الإعلان" : language === "fr" ? "Passer la publicité" : "Skip advertisement"} style={{ padding: 11, alignItems: "center" }}>
+              <Text style={{ color: "#FFFFFF", fontWeight: "800" }}>{language === "ar" ? "تخطي والمتابعة إلى التطبيق" : language === "fr" ? "Passer et continuer vers l’application" : "Skip and continue to app"}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
       {!["dashboard", "diary", "progress", "profile", "contact", "activity", "goals", "challenges", "advertising"].includes(tab) && <View style={styles.header}>
         <View style={styles.brand}>
           <Image source={require("./assets/images/danat-logo.png")} style={styles.logoImage} resizeMode="contain" accessibilityLabel="Danat logo" />
@@ -557,10 +605,6 @@ function FitnessProApp() {
         <Image source={asset==="scanner.png"?require("./assets/images/scanner.png"):asset==="food-diary.png"?require("./assets/images/food-diary.png"):asset==="progress.png"?require("./assets/images/progress.png"):asset==="activity.png"?require("./assets/images/activity.png"):asset==="goals.png"?require("./assets/images/goals.png"):require("./assets/images/challenges.png")} style={styles.dashboardTileIcon} resizeMode="stretch"/>
         <Text style={styles.dashboardTileLabel}>{label}</Text>
       </Pressable>)}
-      <Pressable onPress={()=>setTab("advertising")} style={[styles.dashboardTile,{backgroundColor:"#0B3761"}]} accessibilityRole="button" accessibilityLabel={language==="ar"?"إعلانات الشركاء":language==="fr"?"Offres sponsorisées":"Sponsored offers"}>
-        <View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Ionicons name="megaphone-outline" size={43} color="#FFD23F"/></View>
-        <Text style={styles.dashboardTileLabel}>{language==="ar"?"إعلانات الشركاء":language==="fr"?"Offres partenaires":"Sponsored Offers"}</Text>
-      </Pressable>
     </View>
     <View style={styles.dashboardNutrition}>
       <View style={styles.dashboardNutritionHeading}><Text style={styles.dashboardNutritionTitle}>{language==="ar"?"تغذيتك اليوم":language==="fr"?"Nutrition du jour":"Today's Nutrition"}</Text><Pressable onPress={()=>navigateToTab("diary")}><Text style={styles.dashboardNutritionLink}>{language==="ar"?"عرض التفاصيل":language==="fr"?"Voir détails":"View Details"} ›</Text></Pressable></View>
@@ -607,7 +651,7 @@ function FitnessProApp() {
   <Card><Text style={styles.cardTitle}>{language==="ar"?"الهدف الرئيسي":"PRIMARY TARGET"}</Text><Field label={t.targetWeight+" ("+t.kg+")"} value={profile.targetWeight} onChangeText={v=>change("targetWeight",v)} keyboardType="decimal-pad"/><Text style={styles.fieldLabel}>{language==="ar"?"هدف اللياقة":"Fitness objective"}</Text><View style={styles.choiceWrap}><Choice title={language==="ar"?"خسارة الوزن":"Lose weight"} active={profile.objective==="lose"} onPress={()=>change("objective","lose")}/><Choice title={language==="ar"?"الحفاظ":"Maintain"} active={profile.objective==="maintain"} onPress={()=>change("objective","maintain")}/><Choice title={language==="ar"?"زيادة الوزن":"Gain weight"} active={profile.objective==="gain"} onPress={()=>change("objective","gain")}/></View><Text style={styles.fieldLabel}>{language==="ar"?"مستوى النشاط":"Activity level"}</Text><View style={styles.choiceWrap}>{(["sedentary","light","moderate","active","veryActive"] as Profile["activity"][]).map((level,i)=><Choice key={level} title={(language==="ar"?["قليل الحركة","خفيف","متوسط","نشط","نشط جداً"]:["Sedentary","Light","Moderate","Active","Very active"])[i]} active={profile.activity===level} onPress={()=>change("activity",level)}/>)}</View><Text style={styles.muted}>{language==="ar"?"تُستخدم هذه الإعدادات لحساب السعرات والماكروز اليومية المقترحة.":"These settings calculate your estimated daily calories and macros."}</Text><GoldButton title={language==="ar"?"حفظ الأهداف":"Save Goals"} onPress={saveProfile}/></Card>
   {metrics&&<Card><Text style={styles.cardTitle}>ESTIMATED DAILY TARGETS</Text><MetricLine label={t.calories} value={metrics.calories+" kcal"}/><MetricLine label={t.protein} value={metrics.protein+" g"}/><MetricLine label={t.carbs} value={metrics.carbs+" g"}/><MetricLine label={t.fats} value={metrics.fats+" g"}/></Card>}
 </ScrollView>}
-{tab === "advertising" && <CampaignsScreen language={language} isAdmin={Boolean(authUser && authUser.emailVerified && authUser.email?.toLowerCase()==="danatstores@gmail.com")} onBack={()=>setTab("dashboard")}/>}
+{tab === "advertising" && authUser?.emailVerified && authUser.email?.toLowerCase()==="danatstores@gmail.com" && <CampaignsScreen language={language} isAdmin onBack={()=>setTab("profile")}/>}
 {tab === "contact" && <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1, justifyContent: "center" }]}>
   <View style={styles.contactWelcome}>
     <View style={styles.contactIconCircle}><Ionicons name="mail" size={38} color={GREEN} /></View>
@@ -633,6 +677,11 @@ function FitnessProApp() {
                 <GoldButton title={language === "ar" ? "تسجيل الدخول / إنشاء حساب" : language === "fr" ? "Connexion / Créer un compte" : "Log in / Create account"} onPress={() => setAuthPromptVisible(true)} />
               </>}
             </Card>
+            {authUser?.emailVerified && authUser.email?.toLowerCase()==="danatstores@gmail.com" ? <Card>
+              <Text style={styles.cardTitle}>{language === "ar" ? "إدارة إعلانات الشركاء" : language === "fr" ? "GESTION DES CAMPAGNES" : "DIRECT ADVERTISER CAMPAIGNS"}</Text>
+              <Text style={styles.muted}>{language === "ar" ? "إدارة الحملات التي تظهر تلقائياً عند فتح التطبيق." : language === "fr" ? "Gérez les campagnes affichées automatiquement à l’ouverture de l’application." : "Manage campaigns that appear automatically when the app opens."}</Text>
+              <GoldButton title={language === "ar" ? "إدارة الحملات" : language === "fr" ? "Gérer les campagnes" : "Manage campaigns"} onPress={() => setTab("advertising")} />
+            </Card> : null}
             <Card>
               <Text style={styles.cardTitle}>{language === "ar" ? "الخصوصية وبيانات الحساب" : language === "fr" ? "CONFIDENTIALITÉ ET COMPTE" : "PRIVACY & ACCOUNT DATA"}</Text>
               <Pressable accessibilityRole="link" onPress={() => void Linking.openURL("https://danatstores-wq.github.io/fitness-pro-mobile/privacy-policy.html").catch(() => Alert.alert("Unable to open", "Please try again or contact IT@danat-gulf.com."))} style={{ paddingVertical: 12 }}>
