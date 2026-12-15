@@ -71,7 +71,7 @@ The manifest format is:
 
 The manifest is limited to 256 KB and 100 campaigns. Titles are required in
 English, Arabic and French. Media must use this app's own public R2 media path;
-destination links must use HTTPS. The public endpoint returns only campaigns
+destination links are optional; when supplied, they must use HTTPS. Campaigns without a destination link display without a Visit advertiser / Learn more button. The public endpoint returns only campaigns
 whose status is active and whose schedule includes the current time. The
 admin endpoint requires a verified Firebase ID token from the registered
 administrator.
