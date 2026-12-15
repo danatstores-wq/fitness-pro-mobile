@@ -149,8 +149,11 @@ export default function CampaignsScreen({
   };
 
   const saveCampaign = async () => {
-    if (saving || uploading) return;
-    setNotice("");
+    if (saving || uploading) {
+      showMessage("Please wait", uploading ? "The media upload is still running." : "The campaign is already being saved.");
+      return;
+    }
+    setNotice("Preparing campaign…");
     if (!draft.titleEn.trim() || !draft.titleAr.trim() || !draft.titleFr.trim()) {
       showMessage(textFor(language, "Missing titles", "العناوين ناقصة", "Titres manquants"),
         textFor(language, "Enter the campaign title in all three app languages.", "أدخل عنوان الحملة باللغات الثلاث.", "Saisissez le titre dans les trois langues de l’application."));
@@ -298,7 +301,7 @@ export default function CampaignsScreen({
         {draft.mediaUrl ? <Text style={styles.small}>{draft.mediaType?.toUpperCase()} attached</Text> : null}
         <View style={styles.row}>
           <Pressable onPress={()=>{setEditorOpen(false);setEditingId(null);}} style={styles.cancelButton}><Text style={styles.cancelText}>{textFor(language, "Cancel", "إلغاء", "Annuler")}</Text></Pressable>
-          <Pressable onPress={()=>void saveCampaign()} disabled={saving||uploading} style={[styles.primaryButton,(saving||uploading)&&styles.disabledButton]}>{saving ? <ActivityIndicator color="#FFFFFF"/> : <Text style={styles.primaryText}>{textFor(language, "Save campaign", "حفظ الحملة", "Enregistrer")}</Text>}</Pressable>
+          <Pressable onPress={()=>{setNotice("Save button clicked. Checking campaign details…");void saveCampaign();}} disabled={saving||uploading} style={[styles.primaryButton,(saving||uploading)&&styles.disabledButton]} accessibilityRole="button" accessibilityLabel={textFor(language, "Save campaign", "حفظ الحملة", "Enregistrer")}>{saving ? <ActivityIndicator color="#FFFFFF"/> : <Text style={styles.primaryText}>{textFor(language, "Save campaign", "حفظ الحملة", "Enregistrer")}</Text>}</Pressable>
         </View>
       </View>}
 
