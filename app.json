@@ -76,6 +76,7 @@
           ]
         }
       ],
+      "./plugins/with-healthkit-purpose-strings",
       [
         "expo-image-picker",
         {
