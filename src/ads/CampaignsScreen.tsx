@@ -16,7 +16,7 @@ type Campaign = {
   description: Record<Language, string>;
   mediaType: "image" | "video";
   mediaUrl: string;
-  destinationUrl: string;
+  destinationUrl?: string;
   startsAt: string;
   endsAt: string;
   status: "active" | "paused";
@@ -189,12 +189,16 @@ export default function CampaignsScreen({
       showMessage(textFor(language, "Media required", "الصورة أو الفيديو مطلوب", "Média requis"));
       return;
     }
-    let destination: URL;
-    try { destination = new URL(draft.destinationUrl); }
-    catch { showMessage("Invalid link", "Enter a valid HTTPS advertiser link."); return; }
-    if (destination.protocol !== "https:") {
-      showMessage("Invalid link", "Advertiser links must begin with https://.");
-      return;
+    let destinationUrl = "";
+    if (draft.destinationUrl.trim()) {
+      let destination: URL;
+      try { destination = new URL(draft.destinationUrl.trim()); }
+      catch { showMessage("Invalid link", "Enter a valid HTTPS advertiser link, or leave it empty."); return; }
+      if (destination.protocol !== "https:") {
+        showMessage("Invalid link", "Advertiser links must begin with https://.");
+        return;
+      }
+      destinationUrl = destination.toString();
     }
     const datePattern = /^\d{4}-\d{2}-\d{2}$/;
     if (!datePattern.test(draft.startDate) || !datePattern.test(draft.endDate) ||
@@ -210,7 +214,7 @@ export default function CampaignsScreen({
       description: { en: draft.descriptionEn.trim(), ar: draft.descriptionAr.trim(), fr: draft.descriptionFr.trim() },
       mediaType: draft.mediaType as "image" | "video",
       mediaUrl: draft.mediaUrl,
-      destinationUrl: destination.toString(),
+      destinationUrl,
       startsAt: draft.startDate + "T00:00:00.000Z",
       endsAt: draft.endDate + "T23:59:59.999Z",
       status: "active"
@@ -297,7 +301,7 @@ export default function CampaignsScreen({
         <Pressable onPress={onBack} style={styles.back}><Text style={styles.backText}>‹ {textFor(language, "Dashboard", "الرئيسية", "Accueil")}</Text></Pressable>
         <Text style={styles.eyebrow}>DANAT / PARTNERS</Text>
         <Text style={[styles.heading, rtl && styles.rtl]}>{textFor(language, "Sponsored offers", "إعلانات الشركاء", "Offres sponsorisées")}</Text>
-        <Text style={[styles.subheading, rtl && styles.rtl]}>{textFor(language, "Offers from selected advertisers. Open an offer to visit the advertiser's website.", "عروض من معلنين مختارين. افتح الإعلان لزيارة موقع المعلن.", "Des offres de partenaires sélectionnés. Ouvrez une annonce pour visiter le site de l’annonceur.")}</Text>
+        <Text style={[styles.subheading, rtl && styles.rtl]}>{textFor(language, "Promotional offers from selected advertisers.", "عروض ترويجية من معلنين مختارين.", "Offres promotionnelles de partenaires sélectionnés.")}</Text>
       </View>
 
       {isAdmin && <View style={styles.adminPanel}>
@@ -325,8 +329,8 @@ export default function CampaignsScreen({
         <TextInput value={draft.descriptionAr} onChangeText={v=>setField("descriptionAr",v)} style={[styles.input,styles.rtl]} placeholder="وصف اختياري"/>
         <Text style={styles.fieldLabel}>Description (français)</Text>
         <TextInput value={draft.descriptionFr} onChangeText={v=>setField("descriptionFr",v)} style={styles.input} placeholder="Description facultative"/>
-        <Text style={styles.fieldLabel}>{textFor(language, "Advertiser HTTPS link", "رابط المعلن HTTPS", "Lien HTTPS de l’annonceur")}</Text>
-        <TextInput value={draft.destinationUrl} onChangeText={v=>setField("destinationUrl",v)} style={styles.input} autoCapitalize="none" keyboardType="url" placeholder="https://"/>
+        <Text style={styles.fieldLabel}>{textFor(language, "Advertiser website (optional)", "موقع المعلن (اختياري)", "Site web de l’annonceur (facultatif)")}</Text>
+        <TextInput value={draft.destinationUrl} onChangeText={v=>setField("destinationUrl",v)} style={styles.input} autoCapitalize="none" keyboardType="url" placeholder="https:// (optional)"/>
         <View style={styles.row}>
           <View style={styles.half}><Text style={styles.fieldLabel}>Start date (YYYY-MM-DD)</Text><TextInput value={draft.startDate} onChangeText={v=>setField("startDate",v)} style={styles.input} placeholder="2026-12-15"/></View>
           <View style={styles.half}><Text style={styles.fieldLabel}>End date (YYYY-MM-DD)</Text><TextInput value={draft.endDate} onChangeText={v=>setField("endDate",v)} style={styles.input} placeholder="2027-01-15"/></View>
@@ -352,7 +356,7 @@ export default function CampaignsScreen({
               <View style={styles.row}><Text style={[styles.campaignTitle,rtl&&styles.rtl]}>{c.title[language]}</Text>{isAdmin&&<Text style={[styles.status,c.status==="active"?styles.live:styles.paused]}>{c.status.toUpperCase()}</Text>}</View>
               {c.description?.[language] ? <Text style={[styles.body,rtl&&styles.rtl]}>{c.description[language]}</Text> : null}
               <Text style={styles.small}>{new Date(c.startsAt).toLocaleDateString(locale)} — {new Date(c.endsAt).toLocaleDateString(locale)}</Text>
-              <Pressable onPress={()=>void Linking.openURL(c.destinationUrl)} style={styles.visitButton}><Text style={styles.visitText}>{textFor(language, "Visit advertiser", "زيارة المعلن", "Visiter l’annonceur")} ↗</Text></Pressable>
+              {c.destinationUrl ? <Pressable onPress={()=>void Linking.openURL(c.destinationUrl!)} style={styles.visitButton}><Text style={styles.visitText}>{textFor(language, "Visit advertiser", "زيارة المعلن", "Visiter l’annonceur")} ↗</Text></Pressable> : null}
               {isAdmin && <View style={styles.adminActions}>
                 <Pressable onPress={()=>openEdit(c)}><Text style={styles.link}>Edit</Text></Pressable>
                 <Pressable onPress={()=>toggleCampaign(c)} disabled={saving}><Text style={styles.link}>{c.status==="active"?"Pause":"Activate"}</Text></Pressable>
