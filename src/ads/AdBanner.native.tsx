@@ -9,7 +9,7 @@ const unitId = useTestAds ? TestIds.BANNER : Platform.OS === "ios"
 const INITIAL_RETRY_DELAY_MS = 30 * 1000;
 const MAX_RETRY_DELAY_MS = 5 * 60 * 1000;
 
-export default function AdBanner({ enabled }: { enabled: boolean }) {
+export default function AdBanner({ enabled, requestNonPersonalizedAdsOnly }: { enabled: boolean; requestNonPersonalizedAdsOnly: boolean }) {
   const [attempt, setAttempt] = useState(0);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryDelayRef = useRef(INITIAL_RETRY_DELAY_MS);
@@ -40,9 +40,10 @@ export default function AdBanner({ enabled }: { enabled: boolean }) {
 
   return <View style={styles.container}>
     <BannerAd
-      key={attempt}
+      key={`${attempt}-${requestNonPersonalizedAdsOnly ? "npa" : "personalized"}`}
       unitId={unitId}
       size={BannerAdSize.BANNER}
+      requestOptions={Platform.OS === "ios" ? { requestNonPersonalizedAdsOnly } : undefined}
       onAdLoaded={() => { retryDelayRef.current = INITIAL_RETRY_DELAY_MS; }}
       onAdFailedToLoad={handleLoadFailure}
     />
