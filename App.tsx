@@ -102,8 +102,10 @@ function calculate(profile: Profile) {
 function FitnessProApp() {
   const [language, setLanguage] = useState<Language>("en");
   const [showWelcome, setShowWelcome] = useState(true);
-  const [launchCampaign, setLaunchCampaign] = useState<LaunchCampaign | null>(null);
+  const [launchCampaigns, setLaunchCampaigns] = useState<LaunchCampaign[]>([]);
+  const [launchCampaignIndex, setLaunchCampaignIndex] = useState(0);
   const [launchCampaignVisible, setLaunchCampaignVisible] = useState(false);
+  const launchCampaign = launchCampaigns[launchCampaignIndex] || null;
   const [authUser, setAuthUser] = useState<{ uid: string; email: string | null; emailVerified: boolean } | null>(null);
   const [authPromptVisible, setAuthPromptVisible] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
@@ -133,8 +135,8 @@ function FitnessProApp() {
     return () => clearTimeout(timer);
   }, []);
 
-  // Fetch the current direct-advertiser campaign once per app launch.
-  // It is presented after the branded splash screen, without a dashboard button.
+  // Fetch all currently scheduled direct-advertiser campaigns once per app launch.
+  // Present them one by one after the branded splash screen.
   useEffect(() => {
     let active = true;
     fetch("https://danat-media-worker.danatstores.workers.dev/v1/fitness-pro/campaigns")
@@ -145,18 +147,27 @@ function FitnessProApp() {
       .then(result => {
         if (!active) return;
         const now = Date.now();
-        const current = (Array.isArray(result.campaigns) ? result.campaigns : []).find((campaign: LaunchCampaign) =>
+        const current = (Array.isArray(result.campaigns) ? result.campaigns : []).filter((campaign: LaunchCampaign) =>
           campaign.status === "active" && Date.parse(campaign.startsAt) <= now && Date.parse(campaign.endsAt) >= now
         );
-        setLaunchCampaign(current || null);
+        setLaunchCampaigns(current);
+        setLaunchCampaignIndex(0);
       })
       .catch(error => console.warn("Could not load launch advertisement", error));
     return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    if (!showWelcome && launchCampaign) setLaunchCampaignVisible(true);
-  }, [showWelcome, launchCampaign]);
+    if (!showWelcome && launchCampaigns.length > 0) setLaunchCampaignVisible(true);
+  }, [showWelcome, launchCampaigns]);
+
+  const skipLaunchCampaign = () => {
+    if (launchCampaignIndex + 1 < launchCampaigns.length) {
+      setLaunchCampaignIndex(index => index + 1);
+    } else {
+      setLaunchCampaignVisible(false);
+    }
+  };
   const [tab, setTab] = useState<Tab>("dashboard");
   const [showLanguageMenu, setShowLanguageMenu] = useState(false);
   const [scannerVisible, setScannerVisible] = useState(false);
@@ -518,7 +529,7 @@ function FitnessProApp() {
       <StatusBar barStyle="dark-content" />
       <View style={styles.appFrame}>
       <Image source={require("./assets/images/background.jpg")} style={styles.appBackgroundImage} resizeMode="cover" />
-      <Modal visible={launchCampaignVisible && Boolean(launchCampaign)} animationType="fade" presentationStyle="fullScreen" onRequestClose={() => setLaunchCampaignVisible(false)}>
+      <Modal visible={launchCampaignVisible && Boolean(launchCampaign)} animationType="fade" presentationStyle="fullScreen" onRequestClose={skipLaunchCampaign}>
         <View style={{ flex:  1, backgroundColor: "#06182B", justifyContent: "center" }}>
           {launchCampaign?.mediaType === "image" ? <Image source={{ uri: launchCampaign.mediaUrl }} style={{ width: "100%", height: "100%", position: "absolute" }} resizeMode="contain" /> :
             <Pressable onPress={() => launchCampaign?.mediaUrl && void Linking.openURL(launchCampaign.mediaUrl)} style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 28 }}>
@@ -532,7 +543,7 @@ function FitnessProApp() {
             <Pressable onPress={() => launchCampaign?.destinationUrl && void Linking.openURL(launchCampaign.destinationUrl)} style={{ backgroundColor: "#FFD23F", borderRadius: 12, padding: 15, alignItems: "center" }}>
               <Text style={{ color: "#092B50", fontWeight: "900" }}>{language === "ar" ? "اعرف المزيد" : language === "fr" ? "En savoir plus" : "Learn more"}</Text>
             </Pressable>
-            <Pressable onPress={() => setLaunchCampaignVisible(false)} accessibilityRole="button" accessibilityLabel={language === "ar" ? "تخطي الإعلان" : language === "fr" ? "Passer la publicité" : "Skip advertisement"} style={{ padding: 11, alignItems: "center" }}>
+            <Pressable onPress={skipLaunchCampaign} accessibilityRole="button" accessibilityLabel={language === "ar" ? "تخطي الإعلان" : language === "fr" ? "Passer la publicité" : "Skip advertisement"} style={{ padding: 11, alignItems: "center" }}>
               <Text style={{ color: "#FFFFFF", fontWeight: "800" }}>{language === "ar" ? "تخطي والمتابعة إلى التطبيق" : language === "fr" ? "Passer et continuer vers l’application" : "Skip and continue to app"}</Text>
             </Pressable>
           </View>
