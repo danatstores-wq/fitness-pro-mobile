@@ -17,6 +17,7 @@ const MAX_RETRY_DELAY_MS = 5 * 60 * 1000;
 export default function useAds() {
   const [ready, setReady] = useState(false);
   const [privacyOptionsRequired, setPrivacyOptionsRequired] = useState(false);
+  const [requestNonPersonalizedAdsOnly, setRequestNonPersonalizedAdsOnly] = useState(Platform.OS === "ios");
   const adRef = useRef<InterstitialAd | null>(null);
   const loadedRef = useRef(false);
   const pendingActionRef = useRef<(() => void) | null>(null);
@@ -32,6 +33,7 @@ export default function useAds() {
     let removeOpened = () => {};
     let removeClosed = () => {};
     let removeError = () => {};
+    let currentRequestMode: boolean | null = null;
 
     const scheduleReload = () => {
       if (!active || retryTimer) return;
@@ -59,6 +61,60 @@ export default function useAds() {
       }
     };
 
+    const resolveRequestMode = async (): Promise<boolean> => {
+      if (Platform.OS !== "ios") return false;
+      const trackingPermission = await getTrackingPermissionsAsync();
+      const userChoices = await AdsConsent.getUserChoices();
+      // Personalized ads require both Apple's tracking permission and an
+      // affirmative UMP choice. Otherwise explicitly request non-personalized ads.
+      return trackingPermission.status !== "granted" || userChoices.selectPersonalisedAds !== true;
+    };
+
+    const createInterstitial = (nonPersonalized: boolean) => {
+      removeLoaded();
+      removeOpened();
+      removeClosed();
+      removeError();
+      loadedRef.current = false;
+      const ad = InterstitialAd.createForAdRequest(
+        interstitialId,
+        Platform.OS === "ios" ? { requestNonPersonalizedAdsOnly: nonPersonalized } : {}
+      );
+      adRef.current = ad;
+      removeLoaded = ad.addAdEventListener(AdEventType.LOADED, () => {
+        loadedRef.current = true;
+        retryDelayMs = INITIAL_RETRY_DELAY_MS;
+        if (retryTimer) {
+          clearTimeout(retryTimer);
+          retryTimer = null;
+        }
+      });
+      removeOpened = ad.addAdEventListener(AdEventType.OPENED, () => {
+        const shownAt = Date.now();
+        lastInterstitialShownAtRef.current = shownAt;
+        void AsyncStorage.setItem(LAST_INTERSTITIAL_SHOWN_KEY, String(shownAt)).catch(error => {
+          console.warn("Could not save interstitial cooldown", error);
+        });
+      });
+      removeClosed = ad.addAdEventListener(AdEventType.CLOSED, () => {
+        loadedRef.current = false;
+        const action = pendingActionRef.current;
+        pendingActionRef.current = null;
+        action?.();
+        retryDelayMs = INITIAL_RETRY_DELAY_MS;
+        loadAd();
+      });
+      removeError = ad.addAdEventListener(AdEventType.ERROR, error => {
+        loadedRef.current = false;
+        console.warn("AdMob interstitial failed; retrying with backoff", error);
+        const action = pendingActionRef.current;
+        pendingActionRef.current = null;
+        action?.();
+        scheduleReload();
+      });
+      loadAd();
+    };
+
     const initializeAdsIfAllowed = async () => {
       if (!active || initializationStarted) return;
       try {
@@ -77,11 +133,15 @@ export default function useAds() {
               await requestTrackingPermissionsAsync();
             }
           } catch (trackingError) {
-            // If ATT cannot be presented, continue with ads without assuming permission.
+            // If ATT cannot be presented, continue without assuming permission.
             console.warn("Could not request App Tracking Transparency permission", trackingError);
           }
         }
         if (!active) return;
+        const nonPersonalized = await resolveRequestMode();
+        if (!active) return;
+        currentRequestMode = nonPersonalized;
+        setRequestNonPersonalizedAdsOnly(nonPersonalized);
         initializationStarted = true;
 
         await mobileAds().initialize();
@@ -99,40 +159,7 @@ export default function useAds() {
         if (!active) return;
         setReady(true);
 
-        const ad = InterstitialAd.createForAdRequest(interstitialId);
-        adRef.current = ad;
-        removeLoaded = ad.addAdEventListener(AdEventType.LOADED, () => {
-          loadedRef.current = true;
-          retryDelayMs = INITIAL_RETRY_DELAY_MS;
-          if (retryTimer) {
-            clearTimeout(retryTimer);
-            retryTimer = null;
-          }
-        });
-        removeOpened = ad.addAdEventListener(AdEventType.OPENED, () => {
-          const shownAt = Date.now();
-          lastInterstitialShownAtRef.current = shownAt;
-          void AsyncStorage.setItem(LAST_INTERSTITIAL_SHOWN_KEY, String(shownAt)).catch(error => {
-            console.warn("Could not save interstitial cooldown", error);
-          });
-        });
-        removeClosed = ad.addAdEventListener(AdEventType.CLOSED, () => {
-          loadedRef.current = false;
-          const action = pendingActionRef.current;
-          pendingActionRef.current = null;
-          action?.();
-          retryDelayMs = INITIAL_RETRY_DELAY_MS;
-          loadAd();
-        });
-        removeError = ad.addAdEventListener(AdEventType.ERROR, error => {
-          loadedRef.current = false;
-          console.warn("AdMob interstitial failed; retrying with backoff", error);
-          const action = pendingActionRef.current;
-          pendingActionRef.current = null;
-          action?.();
-          scheduleReload();
-        });
-        loadAd();
+        createInterstitial(nonPersonalized);
       } catch (error) {
         initializationStarted = false;
         console.warn("AdMob initialization failed; ads remain disabled until consent/SDK initialization succeeds", error);
@@ -179,6 +206,21 @@ export default function useAds() {
   const showPrivacyOptions = async () => {
     const consentInfo = await AdsConsent.showPrivacyOptionsForm();
     setPrivacyOptionsRequired(consentInfo.privacyOptionsRequirementStatus === "REQUIRED");
+    try {
+      const nonPersonalized = await resolveRequestMode();
+      setRequestNonPersonalizedAdsOnly(nonPersonalized);
+      if (ready && currentRequestMode !== nonPersonalized) {
+        currentRequestMode = nonPersonalized;
+        createInterstitial(nonPersonalized);
+      }
+    } catch (error) {
+      console.warn("Could not refresh ad privacy choices; keeping ads non-personalized", error);
+      setRequestNonPersonalizedAdsOnly(true);
+      if (ready && currentRequestMode !== true) {
+        currentRequestMode = true;
+        createInterstitial(true);
+      }
+    }
     return consentInfo;
   };
 
@@ -204,5 +246,5 @@ export default function useAds() {
     return true;
   };
 
-  return { ready, showInterstitial, privacyOptionsRequired, showPrivacyOptions };
+  return { ready, showInterstitial, privacyOptionsRequired, showPrivacyOptions, requestNonPersonalizedAdsOnly };
 }
