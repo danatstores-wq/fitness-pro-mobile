@@ -122,7 +122,7 @@ export default function CampaignsScreen({
       const size = asset.fileSize || 0;
       const limit = isImage ? 8 * 1024 * 1024 : 100 * 1024 * 1024;
       if (size > limit) {
-        Alert.alert(textFor(language, "File too large", "الملف كبير جداً", "Fichier trop volumineux"),
+        showMessage(textFor(language, "File too large", "الملف كبير جداً", "Fichier trop volumineux"),
           isImage ? "Maximum image size: 8 MB." : "Maximum video size: 100 MB.");
         return;
       }
@@ -141,7 +141,7 @@ export default function CampaignsScreen({
       if (!upload.ok) throw new Error(uploadResult.error || "Media upload failed");
       setDraft(current => ({ ...current, mediaUrl: uploadResult.url, mediaType: isImage ? "image" : "video" }));
     } catch (e) {
-      Alert.alert(textFor(language, "Upload failed", "فشل التحميل", "Échec du téléversement"),
+      showMessage(textFor(language, "Upload failed", "فشل التحميل", "Échec du téléversement"),
         e instanceof Error ? e.message : String(e));
     } finally {
       setUploading(false);
@@ -207,7 +207,7 @@ export default function CampaignsScreen({
       setDraft(emptyDraft());
       await load();
     } catch (e) {
-      Alert.alert(textFor(language, "Save failed", "فشل الحفظ", "Échec de l’enregistrement"),
+      showMessage(textFor(language, "Save failed", "فشل الحفظ", "Échec de l’enregistrement"),
         e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
