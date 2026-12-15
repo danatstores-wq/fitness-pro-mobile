@@ -198,8 +198,28 @@ jobs:
       - name: Upload to App Store Connect for TestFlight processing
         if: ${{ inputs.upload_to_app_store }}
         run: |
-          xcrun iTMSTransporter -m upload \
-            -assetFile "$IPA_PATH" \
-            -apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
-            -apiIssuer "$APP_STORE_CONNECT_API_ISSUER_ID" \
-            -v informational
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/UploadOptions.plist" "$APPLE_TEAM_ID" <<'PY'
+          import plistlib, sys
+          options = {
+              "destination": "upload",
+              "method": "app-store-connect",
+              "signingStyle": "automatic",
+              "teamID": sys.argv[2],
+              "uploadSymbols": True,
+          }
+          with open(sys.argv[1], "wb") as output:
+              plistlib.dump(options, output, fmt=plistlib.FMT_XML, sort_keys=False)
+          with open(sys.argv[1], "rb") as source:
+              plistlib.load(source)
+          print("PASS: generated and validated direct-upload ExportOptions.plist")
+          PY
+          xcodebuild \
+            -exportArchive \
+            -archivePath "$RUNNER_TEMP/FitnessPro.xcarchive" \
+            -exportPath "$RUNNER_TEMP/FitnessPro-upload" \
+            -exportOptionsPlist "$RUNNER_TEMP/UploadOptions.plist" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID"
