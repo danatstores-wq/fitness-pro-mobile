@@ -78,6 +78,7 @@ jobs:
           echo "PASS: TestFlight uses Google's official test AdMob App ID."
           /usr/libexec/PlistBuddy -c 'Print :NSUserTrackingUsageDescription' "$INFO_PLIST"
           /usr/libexec/PlistBuddy -c 'Print :NSHealthShareUsageDescription' "$INFO_PLIST"
+          /usr/libexec/PlistBuddy -c 'Print :NSHealthUpdateUsageDescription' "$INFO_PLIST"
           /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$INFO_PLIST"
           python3 - "$INFO_PLIST" "$ENTITLEMENTS" "$PRIVACY_MANIFEST" <<'PY'
           import plistlib, sys
@@ -89,10 +90,10 @@ jobs:
               privacy = plistlib.load(f)
           if info.get("ITSAppUsesNonExemptEncryption") is not False:
               raise SystemExit("Expected ITSAppUsesNonExemptEncryption=false.")
-          if not info.get("NSHealthShareUsageDescription") or not info.get("NSCameraUsageDescription"):
-              raise SystemExit("Missing HealthKit or camera purpose string.")
-          if "NSHealthUpdateUsageDescription" in info or "NSMicrophoneUsageDescription" in info or "NSPhotoLibraryUsageDescription" in info:
-              raise SystemExit("Unexpected HealthKit write, microphone, or broad photo-library permission.")
+          if not info.get("NSHealthShareUsageDescription") or not info.get("NSHealthUpdateUsageDescription") or not info.get("NSCameraUsageDescription"):
+              raise SystemExit("Missing HealthKit read/write purpose description or camera purpose string.")
+          if "NSMicrophoneUsageDescription" in info or "NSPhotoLibraryUsageDescription" in info:
+              raise SystemExit("Unexpected microphone or broad photo-library permission.")
           if entitlements.get("com.apple.developer.healthkit") is not True:
               raise SystemExit("HealthKit read entitlement is missing.")
           if "com.apple.developer.healthkit.background-delivery" in entitlements or "com.apple.developer.healthkit.access" in entitlements:
