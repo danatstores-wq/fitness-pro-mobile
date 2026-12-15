@@ -76,6 +76,13 @@ jobs:
             exit 1
           fi
           echo "PASS: TestFlight uses Google's official test AdMob App ID."
+          HEALTHKIT_UPDATE_DESCRIPTION="Fitness Pro does not write or modify Apple Health data. It only reads your daily step count to display your activity progress."
+          if /usr/libexec/PlistBuddy -c 'Print :NSHealthUpdateUsageDescription' "$INFO_PLIST" >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c "Set :NSHealthUpdateUsageDescription $HEALTHKIT_UPDATE_DESCRIPTION" "$INFO_PLIST"
+          else
+            /usr/libexec/PlistBuddy -c "Add :NSHealthUpdateUsageDescription string $HEALTHKIT_UPDATE_DESCRIPTION" "$INFO_PLIST"
+          fi
+          echo "PASS: ensured the required HealthKit usage description exists in the generated iOS Info.plist."
           /usr/libexec/PlistBuddy -c 'Print :NSUserTrackingUsageDescription' "$INFO_PLIST"
           /usr/libexec/PlistBuddy -c 'Print :NSHealthShareUsageDescription' "$INFO_PLIST"
           /usr/libexec/PlistBuddy -c 'Print :NSHealthUpdateUsageDescription' "$INFO_PLIST"
