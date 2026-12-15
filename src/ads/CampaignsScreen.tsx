@@ -47,11 +47,17 @@ export default function CampaignsScreen({
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(emptyDraft());
   const rtl = language === "ar";
   const locale = language === "ar" ? "ar" : language === "fr" ? "fr-FR" : "en-US";
+
+  const showMessage = (title: string, message = "") => {
+    if (Platform.OS === "web") setNotice(message ? title + ": " + message : title);
+    else Alert.alert(title, message);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -109,10 +115,8 @@ export default function CampaignsScreen({
       const isImage = ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mime);
       const isVideo = ["video/mp4", "video/webm"].includes(mime);
       if (!isImage && !isVideo) {
-        Alert.alert(
-          textFor(language, "Unsupported media", "نوع الملف غير مدعوم", "Format non pris en charge"),
-          textFor(language, "Choose JPEG, PNG, WebP, GIF, MP4 or WebM.", "اختر JPEG أو PNG أو WebP أو GIF أو MP4 أو WebM.", "Choisissez JPEG, PNG, WebP, GIF, MP4 ou WebM.")
-        );
+        showMessage(textFor(language, "Unsupported media", "نوع الملف غير مدعوم", "Format non pris en charge"),
+          textFor(language, "Choose JPEG, PNG, WebP, GIF, MP4 or WebM.", "اختر JPEG أو PNG أو WebP أو GIF أو MP4 أو WebM.", "Choisissez JPEG, PNG, WebP, GIF, MP4 ou WebM."));
         return;
       }
       const size = asset.fileSize || 0;
@@ -146,27 +150,28 @@ export default function CampaignsScreen({
 
   const saveCampaign = async () => {
     if (saving || uploading) return;
+    setNotice("");
     if (!draft.titleEn.trim() || !draft.titleAr.trim() || !draft.titleFr.trim()) {
-      Alert.alert(textFor(language, "Missing titles", "العناوين ناقصة", "Titres manquants"),
+      showMessage(textFor(language, "Missing titles", "العناوين ناقصة", "Titres manquants"),
         textFor(language, "Enter the campaign title in all three app languages.", "أدخل عنوان الحملة باللغات الثلاث.", "Saisissez le titre dans les trois langues de l’application."));
       return;
     }
     if (!draft.mediaUrl || !draft.mediaType) {
-      Alert.alert(textFor(language, "Media required", "الصورة أو الفيديو مطلوب", "Média requis"));
+      showMessage(textFor(language, "Media required", "الصورة أو الفيديو مطلوب", "Média requis"));
       return;
     }
     let destination: URL;
     try { destination = new URL(draft.destinationUrl); }
-    catch { Alert.alert("Invalid link", "Enter a valid HTTPS advertiser link."); return; }
+    catch { showMessage("Invalid link", "Enter a valid HTTPS advertiser link."); return; }
     if (destination.protocol !== "https:") {
-      Alert.alert("Invalid link", "Advertiser links must begin with https://.");
+      showMessage("Invalid link", "Advertiser links must begin with https://.");
       return;
     }
     const datePattern = /^\d{4}-\d{2}-\d{2}$/;
     if (!datePattern.test(draft.startDate) || !datePattern.test(draft.endDate) ||
         Number.isNaN(Date.parse(draft.startDate)) || Number.isNaN(Date.parse(draft.endDate)) ||
         draft.startDate > draft.endDate) {
-      Alert.alert("Invalid dates", "Enter valid dates in YYYY-MM-DD format; the end date must not be earlier.");
+      showMessage("Invalid dates", "Enter valid dates in YYYY-MM-DD format; the end date must not be earlier.");
       return;
     }
 
@@ -196,6 +201,7 @@ export default function CampaignsScreen({
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not save campaign");
       setCampaigns(updated);
+      setNotice(textFor(language, "Campaign saved successfully.", "تم حفظ الحملة بنجاح.", "Campagne enregistrée avec succès."));
       setEditorOpen(false);
       setEditingId(null);
       setDraft(emptyDraft());
@@ -221,7 +227,7 @@ export default function CampaignsScreen({
       if (!response.ok) throw new Error(result.error || "Could not update campaigns");
       setCampaigns(updated);
     } catch (e) {
-      Alert.alert("Error", e instanceof Error ? e.message : String(e));
+      showMessage("Error", e instanceof Error ? e.message : String(e));
     } finally { setSaving(false); }
   };
 
@@ -264,6 +270,8 @@ export default function CampaignsScreen({
         <Text style={styles.small}>{campaigns.length} {textFor(language, "campaigns stored", "حملة محفوظة", "campagne(s) enregistrée(s))")} · {activeNow.length} {textFor(language, "currently live", "نشطة الآن", "actuellement active(s)")}</Text>
       </View>}
 
+      {notice ? <View accessibilityRole="alert" style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></View> : null}
+
       {editorOpen && isAdmin && <View style={styles.editor}>
         <Text style={styles.adminTitle}>{editingId ? textFor(language, "Edit campaign", "تعديل الحملة", "Modifier la campagne") : textFor(language, "Create campaign", "إنشاء حملة", "Créer une campagne")}</Text>
         <Text style={styles.fieldLabel}>Title — English</Text>
@@ -290,7 +298,7 @@ export default function CampaignsScreen({
         {draft.mediaUrl ? <Text style={styles.small}>{draft.mediaType?.toUpperCase()} attached</Text> : null}
         <View style={styles.row}>
           <Pressable onPress={()=>{setEditorOpen(false);setEditingId(null);}} style={styles.cancelButton}><Text style={styles.cancelText}>{textFor(language, "Cancel", "إلغاء", "Annuler")}</Text></Pressable>
-          <Pressable onPress={()=>void saveCampaign()} disabled={saving||uploading} style={styles.primaryButton}><Text style={styles.primaryText}>{saving ? "…" : textFor(language, "Save campaign", "حفظ الحملة", "Enregistrer")}</Text></Pressable>
+          <Pressable onPress={()=>void saveCampaign()} disabled={saving||uploading} style={[styles.primaryButton,(saving||uploading)&&styles.disabledButton]}>{saving ? <ActivityIndicator color="#FFFFFF"/> : <Text style={styles.primaryText}>{textFor(language, "Save campaign", "حفظ الحملة", "Enregistrer")}</Text>}</Pressable>
         </View>
       </View>}
 
@@ -330,6 +338,9 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   adminTitle: { color: "#092B50", fontWeight: "900", fontSize: 17, flex: 1 },
   small: { color: "#647A91", fontSize: 12 },
+  notice: { backgroundColor: "#E8F5E9", borderColor: "#A5D6A7", borderWidth: 1, padding: 12, borderRadius: 10 },
+  noticeText: { color: "#1B5E20", fontWeight: "700" },
+  disabledButton: { opacity: 0.65 },
   editor: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#C9DFF4", padding: 15, borderRadius: 16, gap: 8 },
   fieldLabel: { color: "#254563", fontSize: 12, fontWeight: "800", marginTop: 4 },
   input: { backgroundColor: "#F5F9FD", borderWidth: 1, borderColor: "#D5E2EF", borderRadius: 9, paddingHorizontal: 11, paddingVertical: 10, color: "#102E4D", minWidth: 0 },
