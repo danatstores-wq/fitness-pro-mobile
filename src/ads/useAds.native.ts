@@ -22,6 +22,8 @@ export default function useAds() {
   const loadedRef = useRef(false);
   const pendingActionRef = useRef<(() => void) | null>(null);
   const lastInterstitialShownAtRef = useRef(0);
+  const refreshPrivacyModeRef = useRef<() => Promise<boolean>>(async () => true);
+  const recreateInterstitialRef = useRef<(nonPersonalized: boolean) => void>(() => {});
 
   useEffect(() => {
     let active = true;
@@ -71,6 +73,7 @@ export default function useAds() {
     };
 
     const createInterstitial = (nonPersonalized: boolean) => {
+      currentRequestMode = nonPersonalized;
       removeLoaded();
       removeOpened();
       removeClosed();
@@ -114,6 +117,8 @@ export default function useAds() {
       });
       loadAd();
     };
+    refreshPrivacyModeRef.current = resolveRequestMode;
+    recreateInterstitialRef.current = createInterstitial;
 
     const initializeAdsIfAllowed = async () => {
       if (!active || initializationStarted) return;
@@ -207,19 +212,13 @@ export default function useAds() {
     const consentInfo = await AdsConsent.showPrivacyOptionsForm();
     setPrivacyOptionsRequired(consentInfo.privacyOptionsRequirementStatus === "REQUIRED");
     try {
-      const nonPersonalized = await resolveRequestMode();
+      const nonPersonalized = await refreshPrivacyModeRef.current();
       setRequestNonPersonalizedAdsOnly(nonPersonalized);
-      if (ready && currentRequestMode !== nonPersonalized) {
-        currentRequestMode = nonPersonalized;
-        createInterstitial(nonPersonalized);
-      }
+      recreateInterstitialRef.current(nonPersonalized);
     } catch (error) {
       console.warn("Could not refresh ad privacy choices; keeping ads non-personalized", error);
       setRequestNonPersonalizedAdsOnly(true);
-      if (ready && currentRequestMode !== true) {
-        currentRequestMode = true;
-        createInterstitial(true);
-      }
+      recreateInterstitialRef.current(true);
     }
     return consentInfo;
   };
