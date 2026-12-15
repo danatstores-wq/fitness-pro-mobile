@@ -21,8 +21,9 @@ import AuthGateModal from "./src/components/AuthGateModal";
 import { firebaseAuthConfigured, observeAuthState, registerWithEmail, resendVerificationEmail, refreshEmailVerification, sendPasswordReset, signInWithEmail, signOutUser, deleteAccount } from "./src/firebase/auth";
 import AdBanner from "./src/ads/AdBanner";
 import useAds from "./src/ads/useAds";
+import CampaignsScreen from "./src/ads/CampaignsScreen";
 
-type Tab = "dashboard" | "diary" | "progress" | "weight" | "activity" | "goals" | "challenges" | "profile" | "contact";
+type Tab = "dashboard" | "diary" | "progress" | "weight" | "activity" | "goals" | "challenges" | "profile" | "contact" | "advertising";
 type Profile = {
   name: string; age: string; sex: "male" | "female"; height: string; weight: string;
   targetWeight: string; activity: "sedentary" | "light" | "moderate" | "active" | "veryActive"; ibwFormula: "devine" | "robinson";
@@ -489,7 +490,7 @@ function FitnessProApp() {
       <StatusBar barStyle="dark-content" />
       <View style={styles.appFrame}>
       <Image source={require("./assets/images/background.jpg")} style={styles.appBackgroundImage} resizeMode="cover" />
-      {!["dashboard", "diary", "progress", "profile", "contact", "activity", "goals", "challenges"].includes(tab) && <View style={styles.header}>
+      {!["dashboard", "diary", "progress", "profile", "contact", "activity", "goals", "challenges", "advertising"].includes(tab) && <View style={styles.header}>
         <View style={styles.brand}>
           <Image source={require("./assets/images/danat-logo.png")} style={styles.logoImage} resizeMode="contain" accessibilityLabel="Danat logo" />
           <View style={{ flex: 1 }}>
@@ -556,6 +557,10 @@ function FitnessProApp() {
         <Image source={asset==="scanner.png"?require("./assets/images/scanner.png"):asset==="food-diary.png"?require("./assets/images/food-diary.png"):asset==="progress.png"?require("./assets/images/progress.png"):asset==="activity.png"?require("./assets/images/activity.png"):asset==="goals.png"?require("./assets/images/goals.png"):require("./assets/images/challenges.png")} style={styles.dashboardTileIcon} resizeMode="stretch"/>
         <Text style={styles.dashboardTileLabel}>{label}</Text>
       </Pressable>)}
+      <Pressable onPress={()=>setTab("advertising")} style={[styles.dashboardTile,{backgroundColor:"#0B3761"}]} accessibilityRole="button" accessibilityLabel={language==="ar"?"إعلانات الشركاء":language==="fr"?"Offres sponsorisées":"Sponsored offers"}>
+        <View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Ionicons name="megaphone-outline" size={43} color="#FFD23F"/></View>
+        <Text style={styles.dashboardTileLabel}>{language==="ar"?"إعلانات الشركاء":language==="fr"?"Offres partenaires":"Sponsored Offers"}</Text>
+      </Pressable>
     </View>
     <View style={styles.dashboardNutrition}>
       <View style={styles.dashboardNutritionHeading}><Text style={styles.dashboardNutritionTitle}>{language==="ar"?"تغذيتك اليوم":language==="fr"?"Nutrition du jour":"Today's Nutrition"}</Text><Pressable onPress={()=>navigateToTab("diary")}><Text style={styles.dashboardNutritionLink}>{language==="ar"?"عرض التفاصيل":language==="fr"?"Voir détails":"View Details"} ›</Text></Pressable></View>
@@ -602,6 +607,7 @@ function FitnessProApp() {
   <Card><Text style={styles.cardTitle}>{language==="ar"?"الهدف الرئيسي":"PRIMARY TARGET"}</Text><Field label={t.targetWeight+" ("+t.kg+")"} value={profile.targetWeight} onChangeText={v=>change("targetWeight",v)} keyboardType="decimal-pad"/><Text style={styles.fieldLabel}>{language==="ar"?"هدف اللياقة":"Fitness objective"}</Text><View style={styles.choiceWrap}><Choice title={language==="ar"?"خسارة الوزن":"Lose weight"} active={profile.objective==="lose"} onPress={()=>change("objective","lose")}/><Choice title={language==="ar"?"الحفاظ":"Maintain"} active={profile.objective==="maintain"} onPress={()=>change("objective","maintain")}/><Choice title={language==="ar"?"زيادة الوزن":"Gain weight"} active={profile.objective==="gain"} onPress={()=>change("objective","gain")}/></View><Text style={styles.fieldLabel}>{language==="ar"?"مستوى النشاط":"Activity level"}</Text><View style={styles.choiceWrap}>{(["sedentary","light","moderate","active","veryActive"] as Profile["activity"][]).map((level,i)=><Choice key={level} title={(language==="ar"?["قليل الحركة","خفيف","متوسط","نشط","نشط جداً"]:["Sedentary","Light","Moderate","Active","Very active"])[i]} active={profile.activity===level} onPress={()=>change("activity",level)}/>)}</View><Text style={styles.muted}>{language==="ar"?"تُستخدم هذه الإعدادات لحساب السعرات والماكروز اليومية المقترحة.":"These settings calculate your estimated daily calories and macros."}</Text><GoldButton title={language==="ar"?"حفظ الأهداف":"Save Goals"} onPress={saveProfile}/></Card>
   {metrics&&<Card><Text style={styles.cardTitle}>ESTIMATED DAILY TARGETS</Text><MetricLine label={t.calories} value={metrics.calories+" kcal"}/><MetricLine label={t.protein} value={metrics.protein+" g"}/><MetricLine label={t.carbs} value={metrics.carbs+" g"}/><MetricLine label={t.fats} value={metrics.fats+" g"}/></Card>}
 </ScrollView>}
+{tab === "advertising" && <CampaignsScreen language={language} isAdmin={Boolean(authUser && authUser.emailVerified && authUser.email?.toLowerCase()==="danatstores@gmail.com")} onBack={()=>setTab("dashboard")}/>}
 {tab === "contact" && <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1, justifyContent: "center" }]}>
   <View style={styles.contactWelcome}>
     <View style={styles.contactIconCircle}><Ionicons name="mail" size={38} color={GREEN} /></View>
