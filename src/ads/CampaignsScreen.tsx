@@ -59,6 +59,32 @@ export default function CampaignsScreen({
     else Alert.alert(title, message);
   };
 
+  const deleteUnusedCampaignMedia = async (previous: Campaign[], next: Campaign[], token: string) => {
+    const retained = new Set(next.map(campaign => campaign.mediaUrl));
+    const removed = [...new Set(previous.map(campaign => campaign.mediaUrl)
+      .filter(url => url && !retained.has(url)))];
+    let failed = 0;
+    for (const mediaUrl of removed) {
+      try {
+        const media = new URL(mediaUrl);
+        const prefix = "/media/" + APP_ID + "/";
+        if (media.origin !== WORKER || !media.pathname.startsWith(prefix)) {
+          failed++;
+          continue;
+        }
+        const objectKey = decodeURIComponent(media.pathname.slice(prefix.length));
+        const response = await fetch(WORKER + "/v1/" + APP_ID + "/objects/" + encodeURIComponent(objectKey), {
+          method: "DELETE",
+          headers: { Authorization: "Bearer " + token }
+        });
+        if (!response.ok) failed++;
+      } catch {
+        failed++;
+      }
+    }
+    return failed;
+  };
+
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -203,8 +229,11 @@ export default function CampaignsScreen({
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not save campaign");
+      const cleanupFailures = await deleteUnusedCampaignMedia(campaigns, updated, token);
       setCampaigns(updated);
-      setNotice(textFor(language, "Campaign saved successfully.", "تم حفظ الحملة بنجاح.", "Campagne enregistrée avec succès."));
+      setNotice(cleanupFailures
+        ? textFor(language, "Campaign saved, but some old media could not be deleted from R2.", "تم حفظ الحملة، لكن تعذّر حذف بعض الملفات القديمة من R2.", "Campagne enregistrée, mais certains anciens médias n’ont pas pu être supprimés de R2.")
+        : textFor(language, "Campaign saved successfully.", "تم حفظ الحملة بنجاح.", "Campagne enregistrée avec succès."));
       setEditorOpen(false);
       setEditingId(null);
       setDraft(emptyDraft());
@@ -228,7 +257,13 @@ export default function CampaignsScreen({
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not update campaigns");
+      const cleanupFailures = await deleteUnusedCampaignMedia(campaigns, updated, token);
       setCampaigns(updated);
+      if (cleanupFailures) {
+        showMessage("Campaign updated", "The campaign list was saved, but some unused media could not be deleted from R2.");
+      } else if (campaigns.some(c => !updated.some(nextCampaign => nextCampaign.mediaUrl === c.mediaUrl))) {
+        setNotice("Campaign updated and unused media deleted from R2.");
+      }
     } catch (e) {
       showMessage("Error", e instanceof Error ? e.message : String(e));
     } finally { setSaving(false); }
@@ -244,9 +279,9 @@ export default function CampaignsScreen({
   const deleteCampaign = (campaign: Campaign) => {
     const remove = () => void updateCampaigns(campaigns.filter(c => c.id !== campaign.id));
     if (Platform.OS === "web") {
-      if (typeof window !== "undefined" && window.confirm("Delete this campaign? Its media file will remain in R2 until removed separately.")) remove();
+      if (typeof window !== "undefined" && window.confirm("Delete this campaign and delete its media from R2 if no other campaign uses it?")) remove();
     } else {
-      Alert.alert("Delete campaign?", "The campaign media file will remain in R2 until removed separately.", [
+      Alert.alert("Delete campaign?", "Its media will also be deleted from R2 if no other campaign uses the same file.", [
         { text: textFor(language, "Cancel", "إلغاء", "Annuler"), style: "cancel" },
         { text: textFor(language, "Delete", "حذف", "Supprimer"), style: "destructive", onPress: remove }
       ]);
