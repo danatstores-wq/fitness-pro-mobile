@@ -651,7 +651,7 @@ function FitnessProApp() {
   <Card><Text style={styles.cardTitle}>{language==="ar"?"الهدف الرئيسي":"PRIMARY TARGET"}</Text><Field label={t.targetWeight+" ("+t.kg+")"} value={profile.targetWeight} onChangeText={v=>change("targetWeight",v)} keyboardType="decimal-pad"/><Text style={styles.fieldLabel}>{language==="ar"?"هدف اللياقة":"Fitness objective"}</Text><View style={styles.choiceWrap}><Choice title={language==="ar"?"خسارة الوزن":"Lose weight"} active={profile.objective==="lose"} onPress={()=>change("objective","lose")}/><Choice title={language==="ar"?"الحفاظ":"Maintain"} active={profile.objective==="maintain"} onPress={()=>change("objective","maintain")}/><Choice title={language==="ar"?"زيادة الوزن":"Gain weight"} active={profile.objective==="gain"} onPress={()=>change("objective","gain")}/></View><Text style={styles.fieldLabel}>{language==="ar"?"مستوى النشاط":"Activity level"}</Text><View style={styles.choiceWrap}>{(["sedentary","light","moderate","active","veryActive"] as Profile["activity"][]).map((level,i)=><Choice key={level} title={(language==="ar"?["قليل الحركة","خفيف","متوسط","نشط","نشط جداً"]:["Sedentary","Light","Moderate","Active","Very active"])[i]} active={profile.activity===level} onPress={()=>change("activity",level)}/>)}</View><Text style={styles.muted}>{language==="ar"?"تُستخدم هذه الإعدادات لحساب السعرات والماكروز اليومية المقترحة.":"These settings calculate your estimated daily calories and macros."}</Text><GoldButton title={language==="ar"?"حفظ الأهداف":"Save Goals"} onPress={saveProfile}/></Card>
   {metrics&&<Card><Text style={styles.cardTitle}>ESTIMATED DAILY TARGETS</Text><MetricLine label={t.calories} value={metrics.calories+" kcal"}/><MetricLine label={t.protein} value={metrics.protein+" g"}/><MetricLine label={t.carbs} value={metrics.carbs+" g"}/><MetricLine label={t.fats} value={metrics.fats+" g"}/></Card>}
 </ScrollView>}
-{tab === "advertising" && authUser?.emailVerified && authUser.email?.toLowerCase()==="danatstores@gmail.com" && <CampaignsScreen language={language} isAdmin onBack={()=>setTab("profile")}/>}
+{tab === "advertising" && <CampaignsScreen language={language} isAdmin={!!authUser?.emailVerified && authUser.email?.toLowerCase()==="danatstores@gmail.com"} onBack={()=>setTab("dashboard")}/>}
 {tab === "contact" && <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1, justifyContent: "center" }]}>
   <View style={styles.contactWelcome}>
     <View style={styles.contactIconCircle}><Ionicons name="mail" size={38} color={GREEN} /></View>
@@ -847,7 +847,8 @@ function FitnessProApp() {
           ["dashboard", "home", "home-outline", t.dashboard],
           ["diary", "book", "book-outline", t.diary],
           ["progress", "stats-chart", "stats-chart-outline", t.progress],
-          ["profile", "person-circle", "person-circle-outline", t.profile]
+          ["profile", "person-circle", "person-circle-outline", t.profile],
+          ["advertising", "megaphone", "megaphone-outline", language === "ar" ? "إعلانات" : language === "fr" ? "Publicités" : "Sponsored"]
         ] as [Tab, keyof typeof import("@expo/vector-icons").Ionicons.glyphMap, keyof typeof import("@expo/vector-icons").Ionicons.glyphMap, string][]).map(([key, activeIcon, inactiveIcon, label]) =>
           <Pressable key={key} onPress={() => navigateToTab(key)} style={styles.tabItem} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: tab === key }}>
             <Ionicons name={tab === key ? activeIcon : inactiveIcon} size={23} color={tab === key ? GREEN : "#6F89A8"} />
