@@ -114,7 +114,7 @@ function FitnessProApp() {
   const [deleteAccountBusy, setDeleteAccountBusy] = useState(false);
   const [deletePasswordVisible, setDeletePasswordVisible] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
-  const { ready: adsReady, showInterstitial, privacyOptionsRequired, showPrivacyOptions } = useAds();
+  const { ready: adsReady, showInterstitial, privacyOptionsRequired, showPrivacyOptions, requestNonPersonalizedAdsOnly } = useAds();
   const networkState = useNetInfo();
   const isInternetReachable = networkState.isInternetReachable;
   const hasInternet = isInternetReachable === true;
@@ -852,7 +852,7 @@ function FitnessProApp() {
           finally { setAuthBusy(false); }
         }}
       />
-      <AdBanner enabled={adsReady} />
+      <AdBanner enabled={adsReady} requestNonPersonalizedAdsOnly={requestNonPersonalizedAdsOnly} />
       <View style={[styles.tabBar, isRTL && styles.rowReverse]}>
         {([
           ["dashboard", "home", "home-outline", t.dashboard],
