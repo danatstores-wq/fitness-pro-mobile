@@ -122,7 +122,7 @@ export default function CampaignsScreen({
     setDraft({
       titleEn: campaign.title.en, titleAr: campaign.title.ar, titleFr: campaign.title.fr,
       descriptionEn: campaign.description?.en || "", descriptionAr: campaign.description?.ar || "",
-      descriptionFr: campaign.description?.fr || "", destinationUrl: campaign.destinationUrl,
+      descriptionFr: campaign.description?.fr || "", destinationUrl: campaign.destinationUrl ?? "",
       startDate: campaign.startsAt.slice(0, 10), endDate: campaign.endsAt.slice(0, 10),
       mediaUrl: campaign.mediaUrl, mediaType: campaign.mediaType
     });
