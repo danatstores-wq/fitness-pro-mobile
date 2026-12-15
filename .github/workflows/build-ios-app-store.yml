@@ -159,23 +159,21 @@ jobs:
       - name: Export App Store IPA
         run: |
           set -euo pipefail
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>destination</key>
-            <string>export</string>
-            <key>method</key>
-            <string>app-store-connect</string>
-            <key>signingStyle</key>
-            <string>automatic</string>
-            <key>teamID</key>
-            <string>$APPLE_TEAM_ID</string>
-            <key>uploadSymbols</key>
-            <true/>
-          </dict>
-          PLIST
+          python3 - "$RUNNER_TEMP/ExportOptions.plist" "$APPLE_TEAM_ID" <<'PY'
+          import plistlib, sys
+          options = {
+              "destination": "export",
+              "method": "app-store-connect",
+              "signingStyle": "automatic",
+              "teamID": sys.argv[2],
+              "uploadSymbols": True,
+          }
+          with open(sys.argv[1], "wb") as output:
+              plistlib.dump(options, output, fmt=plistlib.FMT_XML, sort_keys=False)
+          with open(sys.argv[1], "rb") as source:
+              plistlib.load(source)
+          print("PASS: generated and validated ExportOptions.plist")
+          PY
           xcodebuild \
             -exportArchive \
             -archivePath "$RUNNER_TEMP/FitnessPro.xcarchive" \
