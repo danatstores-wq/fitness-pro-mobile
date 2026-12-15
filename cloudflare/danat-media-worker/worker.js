@@ -404,10 +404,14 @@ function validateCampaignManifest(input, request, appId) {
       return { error: "Campaign media must be hosted in this app's R2 media path" };
     }
 
-    if (typeof item.destinationUrl !== "string") return { error: "Campaign destinationUrl is required" };
-    let destination;
-    try { destination = new URL(item.destinationUrl); } catch { return { error: "Campaign destinationUrl is invalid" }; }
-    if (destination.protocol !== "https:") return { error: "Campaign destination links must use HTTPS" };
+    let destinationUrl = "";
+    if (item.destinationUrl !== undefined && item.destinationUrl !== null && item.destinationUrl !== "") {
+      if (typeof item.destinationUrl !== "string") return { error: "Campaign destinationUrl must be a URL or empty" };
+      let destination;
+      try { destination = new URL(item.destinationUrl); } catch { return { error: "Campaign destinationUrl is invalid" }; }
+      if (destination.protocol !== "https:") return { error: "Campaign destination links must use HTTPS" };
+      destinationUrl = destination.toString();
+    }
 
     const startsAt = Date.parse(item.startsAt);
     const endsAt = Date.parse(item.endsAt);
@@ -427,7 +431,7 @@ function validateCampaignManifest(input, request, appId) {
       ])),
       mediaType: item.mediaType,
       mediaUrl: media.toString(),
-      destinationUrl: destination.toString(),
+      destinationUrl,
       startsAt: new Date(startsAt).toISOString(),
       endsAt: new Date(endsAt).toISOString(),
       status: item.status,
