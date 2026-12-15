@@ -24,7 +24,7 @@ import useAds from "./src/ads/useAds";
 import CampaignsScreen from "./src/ads/CampaignsScreen";
 
 type Tab = "dashboard" | "diary" | "progress" | "weight" | "activity" | "goals" | "challenges" | "profile" | "contact" | "advertising";
-type LaunchCampaign = { id: string; title: Record<Language, string>; description?: Record<Language, string>; mediaType: "image" | "video"; mediaUrl: string; destinationUrl: string; startsAt: string; endsAt: string; status: "active" | "paused" };
+type LaunchCampaign = { id: string; title: Record<Language, string>; description?: Record<Language, string>; mediaType: "image" | "video"; mediaUrl: string; destinationUrl?: string; startsAt: string; endsAt: string; status: "active" | "paused" };
 type Profile = {
   name: string; age: string; sex: "male" | "female"; height: string; weight: string;
   targetWeight: string; activity: "sedentary" | "light" | "moderate" | "active" | "veryActive"; ibwFormula: "devine" | "robinson";
@@ -540,9 +540,9 @@ function FitnessProApp() {
             <Text style={{ color: "#FFD23F", fontSize: 11, fontWeight: "900", letterSpacing: 2 }}>{language === "ar" ? "إعلان شريك" : language === "fr" ? "PUBLICITÉ PARTENAIRE" : "SPONSORED ADVERTISEMENT"}</Text>
             <Text style={{ color: "#FFFFFF", fontSize: 24, fontWeight: "900", textAlign: language === "ar" ? "right" : "left" }}>{launchCampaign?.title[language]}</Text>
             {launchCampaign?.description?.[language] ? <Text style={{ color: "#E3EDF8", fontSize: 14, lineHeight: 21, textAlign: language === "ar" ? "right" : "left" }}>{launchCampaign.description[language]}</Text> : null}
-            <Pressable onPress={() => launchCampaign?.destinationUrl && void Linking.openURL(launchCampaign.destinationUrl)} style={{ backgroundColor: "#FFD23F", borderRadius: 12, padding: 15, alignItems: "center" }}>
+            {launchCampaign?.destinationUrl ? <Pressable onPress={() => void Linking.openURL(launchCampaign.destinationUrl!)} style={{ backgroundColor: "#FFD23F", borderRadius: 12, padding: 15, alignItems: "center" }}>
               <Text style={{ color: "#092B50", fontWeight: "900" }}>{language === "ar" ? "اعرف المزيد" : language === "fr" ? "En savoir plus" : "Learn more"}</Text>
-            </Pressable>
+            </Pressable> : null}
             <Pressable onPress={skipLaunchCampaign} accessibilityRole="button" accessibilityLabel={language === "ar" ? "تخطي الإعلان" : language === "fr" ? "Passer la publicité" : "Skip advertisement"} style={{ padding: 11, alignItems: "center" }}>
               <Text style={{ color: "#FFFFFF", fontWeight: "800" }}>{language === "ar" ? "تخطي والمتابعة إلى التطبيق" : language === "fr" ? "Passer et continuer vers l’application" : "Skip and continue to app"}</Text>
             </Pressable>
