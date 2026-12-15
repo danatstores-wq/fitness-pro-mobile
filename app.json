@@ -15,7 +15,7 @@
         "NSHealthUpdateUsageDescription": "Fitness Pro does not write or modify Apple Health data. It only reads your daily step count to display your activity progress.",
         "ITSAppUsesNonExemptEncryption": false
       },
-      "buildNumber": "2",
+      "buildNumber": "3",
       "privacyManifests": {
         "NSPrivacyCollectedDataTypes": [
           {
