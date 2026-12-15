@@ -99,12 +99,12 @@ export default function CampaignsScreen({
 
   const pickMedia = async () => {
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const pickerResult = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images", "videos"], quality: 0.85, allowsEditing: false,
         videoMaxDuration: 60
       });
-      if (result.canceled || !result.assets?.[0]) return;
-      const asset = result.assets[0];
+      if (pickerResult.canceled || !pickerResult.assets?.[0]) return;
+      const asset = pickerResult.assets[0];
       const mime = (asset.mimeType || "").toLowerCase();
       const isImage = ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mime);
       const isVideo = ["video/mp4", "video/webm"].includes(mime);
@@ -133,9 +133,9 @@ export default function CampaignsScreen({
         headers: { Authorization: "Bearer " + token, "Content-Type": mime },
         body: blob
       });
-      const result = await upload.json();
-      if (!upload.ok) throw new Error(result.error || "Media upload failed");
-      setDraft(current => ({ ...current, mediaUrl: result.url, mediaType: isImage ? "image" : "video" }));
+      const uploadResult = await upload.json();
+      if (!upload.ok) throw new Error(uploadResult.error || "Media upload failed");
+      setDraft(current => ({ ...current, mediaUrl: uploadResult.url, mediaType: isImage ? "image" : "video" }));
     } catch (e) {
       Alert.alert(textFor(language, "Upload failed", "فشل التحميل", "Échec du téléversement"),
         e instanceof Error ? e.message : String(e));
