@@ -66,10 +66,15 @@ export default function useAds() {
     const resolveRequestMode = async (): Promise<boolean> => {
       if (Platform.OS !== "ios") return false;
       const trackingPermission = await getTrackingPermissionsAsync();
-      const userChoices = await AdsConsent.getUserChoices();
-      // Personalized ads require both Apple's tracking permission and an
-      // affirmative UMP choice. Otherwise explicitly request non-personalized ads.
-      return trackingPermission.status !== "granted" || userChoices.selectPersonalisedAds !== true;
+      const [gdprApplies, userChoices] = await Promise.all([
+        AdsConsent.getGdprApplies(),
+        AdsConsent.getUserChoices()
+      ]);
+      // Outside GDPR consent regions, ATT authorization is the relevant iOS
+      // tracking choice. Where GDPR applies, also require an affirmative UMP
+      // choice for personalized ads.
+      return trackingPermission.status !== "granted" ||
+        (gdprApplies === true && userChoices.selectPersonalisedAds !== true);
     };
 
     const createInterstitial = (nonPersonalized: boolean) => {
@@ -214,11 +219,11 @@ export default function useAds() {
     try {
       const nonPersonalized = await refreshPrivacyModeRef.current();
       setRequestNonPersonalizedAdsOnly(nonPersonalized);
-      recreateInterstitialRef.current(nonPersonalized);
+      if (ready) recreateInterstitialRef.current(nonPersonalized);
     } catch (error) {
       console.warn("Could not refresh ad privacy choices; keeping ads non-personalized", error);
       setRequestNonPersonalizedAdsOnly(true);
-      recreateInterstitialRef.current(true);
+      if (ready) recreateInterstitialRef.current(true);
     }
     return consentInfo;
   };
