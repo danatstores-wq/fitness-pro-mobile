@@ -129,3 +129,11 @@ export async function sendPasswordReset(email: string) {
 export async function signOutUser() {
   return signOut(getFirebaseAuth());
 }
+
+export async function getFirebaseIdToken() {
+  const user = getFirebaseAuth().currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error("Sign in with the verified administrator account first.");
+  }
+  return user.getIdToken();
+}
