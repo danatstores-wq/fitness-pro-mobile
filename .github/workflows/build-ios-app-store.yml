@@ -197,7 +197,7 @@ jobs:
           echo "IOS_SCHEME=$SCHEME" >> "$GITHUB_ENV"
           echo "Using scheme: $SCHEME"
 
-      - name: Archive signed iOS app with automatic Apple signing
+      - name: Archive unsigned iOS app for App Store export signing
         id: archive
         timeout-minutes: 60
         run: |
@@ -230,13 +230,9 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/FitnessPro-archive.xcresult" \
             -showBuildTimingSummary \
             -jobs 4 \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
-            -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID" \
-            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGN_STYLE=Manual \
             CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
             PRODUCT_BUNDLE_IDENTIFIER=com.danat.fitnesspro \
             archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild-archive.log"
 
