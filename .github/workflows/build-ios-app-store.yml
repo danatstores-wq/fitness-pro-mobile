@@ -140,7 +140,7 @@ jobs:
           echo "IOS_SCHEME=$SCHEME" >> "$GITHUB_ENV"
           echo "Using scheme: $SCHEME"
 
-      - name: Archive signed iOS app with automatic Apple signing
+      - name: Archive iOS app without development provisioning
         run: |
           set -euo pipefail
           xcodebuild \
@@ -149,13 +149,8 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/FitnessPro.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
-            -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
-            PRODUCT_BUNDLE_IDENTIFIER=com.danat.fitnesspro \
+            CODE_SIGNING_ALLOWED=NO \
             archive
 
       - name: Export App Store IPA
