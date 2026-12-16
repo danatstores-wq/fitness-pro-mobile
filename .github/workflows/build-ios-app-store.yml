@@ -166,6 +166,12 @@ jobs:
           release.build_settings['CODE_SIGN_ENTITLEMENTS'] = entitlement_absolute_path
           File.open(ENV.fetch('GITHUB_ENV'), 'a') { |env| env.puts("IOS_ENTITLEMENTS_FILE=#{entitlement_absolute_path}") }
           release.build_settings['CODE_SIGN_STYLE'] = 'Automatic'
+          # Force the application target to request an App Store distribution
+          # profile during archive, rather than Xcode's default development profile.
+          # Keep this target-scoped: do not pass CODE_SIGN_IDENTITY globally,
+          # because that would re-enable signing on CocoaPods static libraries.
+          release.build_settings['CODE_SIGN_IDENTITY'] = 'Apple Distribution'
+          release.build_settings['CODE_SIGN_IDENTITY[sdk=iphoneos*]'] = 'Apple Distribution'
           release.build_settings['DEVELOPMENT_TEAM'] = ENV.fetch('APPLE_TEAM_ID')
           release.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.danat.fitnesspro'
 
