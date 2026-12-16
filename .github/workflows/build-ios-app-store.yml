@@ -76,16 +76,9 @@ jobs:
             exit 1
           fi
           echo "PASS: TestFlight uses Google's official test AdMob App ID."
-          HEALTHKIT_UPDATE_DESCRIPTION="Fitness Pro does not write or modify Apple Health data. It only reads your daily step count to display your activity progress."
-          if /usr/libexec/PlistBuddy -c 'Print :NSHealthUpdateUsageDescription' "$INFO_PLIST" >/dev/null 2>&1; then
-            /usr/libexec/PlistBuddy -c "Set :NSHealthUpdateUsageDescription $HEALTHKIT_UPDATE_DESCRIPTION" "$INFO_PLIST"
-          else
-            /usr/libexec/PlistBuddy -c "Add :NSHealthUpdateUsageDescription string $HEALTHKIT_UPDATE_DESCRIPTION" "$INFO_PLIST"
-          fi
-          echo "PASS: ensured the required HealthKit usage description exists in the generated iOS Info.plist."
+          echo "PASS: no HealthKit write-purpose description is injected; the app requests read-only step access."
           /usr/libexec/PlistBuddy -c 'Print :NSUserTrackingUsageDescription' "$INFO_PLIST"
           /usr/libexec/PlistBuddy -c 'Print :NSHealthShareUsageDescription' "$INFO_PLIST"
-          /usr/libexec/PlistBuddy -c 'Print :NSHealthUpdateUsageDescription' "$INFO_PLIST"
           /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$INFO_PLIST"
           python3 - "$INFO_PLIST" "$ENTITLEMENTS" "$PRIVACY_MANIFEST" <<'PY'
           import plistlib, sys
@@ -97,8 +90,10 @@ jobs:
               privacy = plistlib.load(f)
           if info.get("ITSAppUsesNonExemptEncryption") is not False:
               raise SystemExit("Expected ITSAppUsesNonExemptEncryption=false.")
-          if not info.get("NSHealthShareUsageDescription") or not info.get("NSHealthUpdateUsageDescription") or not info.get("NSCameraUsageDescription"):
-              raise SystemExit("Missing HealthKit read/write purpose description or camera purpose string.")
+          if not info.get("NSHealthShareUsageDescription") or not info.get("NSCameraUsageDescription"):
+              raise SystemExit("Missing HealthKit read purpose description or camera purpose string.")
+          if "NSHealthUpdateUsageDescription" in info:
+              raise SystemExit("Read-only Fitness Pro must not declare a HealthKit write-purpose description.")
           if "NSMicrophoneUsageDescription" in info or "NSPhotoLibraryUsageDescription" in info:
               raise SystemExit("Unexpected microphone or broad photo-library permission.")
           if entitlements.get("com.apple.developer.healthkit") is not True:
