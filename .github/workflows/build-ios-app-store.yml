@@ -162,8 +162,9 @@ jobs:
           # apply the App Store provisioning profile's authorized entitlement at export.
           entitlement_files = Dir.glob('ios/**/*.entitlements').reject { |path| path.include?('/Pods/') }
           abort "Expected exactly one app entitlements file; found #{entitlement_files.length}." unless entitlement_files.length == 1
-          entitlement_relative_path = Pathname.new(entitlement_files.first).relative_path_from(Pathname.new('ios')).to_s
-          release.build_settings['CODE_SIGN_ENTITLEMENTS'] = "$(SRCROOT)/#{entitlement_relative_path}"
+          entitlement_absolute_path = File.expand_path(entitlement_files.first)
+          release.build_settings['CODE_SIGN_ENTITLEMENTS'] = entitlement_absolute_path
+          File.open(ENV.fetch('GITHUB_ENV'), 'a') { |env| env.puts("IOS_ENTITLEMENTS_FILE=#{entitlement_absolute_path}") }
           release.build_settings['CODE_SIGN_STYLE'] = 'Automatic'
           release.build_settings['DEVELOPMENT_TEAM'] = ENV.fetch('APPLE_TEAM_ID')
           release.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.danat.fitnesspro'
@@ -241,12 +242,32 @@ jobs:
             CODE_SIGN_STYLE=Automatic \
             CODE_SIGNING_ALLOWED=YES \
             CODE_SIGNING_REQUIRED=YES \
+            CODE_SIGN_ENTITLEMENTS="$IOS_ENTITLEMENTS_FILE" \
             PRODUCT_BUNDLE_IDENTIFIER=com.danat.fitnesspro \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
             -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID" \
             archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild-archive.log"
+
+      - name: Verify archived app signature contains read-only HealthKit entitlement
+        run: |
+          set -euo pipefail
+          ARCHIVED_APP="$(find "$RUNNER_TEMP/FitnessPro.xcarchive/Products/Applications" -maxdepth 1 -type d -name '*.app' -print -quit)"
+          test -n "$ARCHIVED_APP"
+          codesign --verify --deep --strict --verbose=2 "$ARCHIVED_APP"
+          codesign -d --entitlements :- "$ARCHIVED_APP" > "$RUNNER_TEMP/archive-signed-entitlements.plist" 2>/dev/null
+          python3 - "$RUNNER_TEMP/archive-signed-entitlements.plist" <<'PY'
+          import plistlib, sys
+          with open(sys.argv[1], "rb") as source:
+              signed = plistlib.load(source)
+          if signed.get("com.apple.developer.healthkit") is not True:
+              raise SystemExit("Archived app signature is missing com.apple.developer.healthkit; IPA export was stopped.")
+          for key in ("com.apple.developer.healthkit.background-delivery", "com.apple.developer.healthkit.access"):
+              if key in signed:
+                  raise SystemExit(f"Unexpected HealthKit entitlement in archive: {key}")
+          print("PASS: the archived app is signed with the read-only HealthKit entitlement.")
+          PY
 
       - name: Capture Xcode archive diagnostics
         if: ${{ always() && steps.archive.outcome != 'success' }}
