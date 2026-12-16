@@ -134,6 +134,7 @@ jobs:
           set -euo pipefail
           ruby <<'RUBY'
           require 'xcodeproj'
+          require 'pathname'
 
           project_path = Dir.glob('ios/*.xcodeproj/project.pbxproj').first
           abort 'Generated app Xcode project was not found.' unless project_path
@@ -157,8 +158,13 @@ jobs:
 
           release = app_target.build_configurations.find { |configuration| configuration.name == 'Release' }
           abort 'App target has no Release configuration.' unless release
-          release.build_settings['CODE_SIGN_STYLE'] = 'Automatic'
-          release.build_settings['DEVELOPMENT_TEAM'] = ENV.fetch('APPLE_TEAM_ID')
+          # Preserve HealthKit capability metadata in the archive so Xcode can
+          # apply the App Store provisioning profile's authorized entitlement at export.
+          entitlement_files = Dir.glob('ios/**/*.entitlements').reject { |path| path.include?('/Pods/') }
+          abort "Expected exactly one app entitlements file; found #{entitlement_files.length}." unless entitlement_files.length == 1
+          entitlement_relative_path = Pathname.new(entitlement_files.first).relative_path_from(Pathname.new('ios')).to_s
+          release.build_settings['CODE_SIGN_ENTITLEMENTS'] = "$(SRCROOT)/#{entitlement_relative_path}"
+          release.build_settings['CODE_SIGN_STYLE'] = 'Manual'
           release.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.danat.fitnesspro'
 
           pods_project_path = 'ios/Pods/Pods.xcodeproj'
@@ -231,7 +237,8 @@ jobs:
             -showBuildTimingSummary \
             -jobs 4 \
             CODE_SIGN_STYLE=Manual \
-            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY=- \
+            CODE_SIGNING_ALLOWED=YES \
             CODE_SIGNING_REQUIRED=NO \
             PRODUCT_BUNDLE_IDENTIFIER=com.danat.fitnesspro \
             archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild-archive.log"
