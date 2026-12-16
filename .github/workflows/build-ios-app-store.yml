@@ -152,10 +152,32 @@ jobs:
             -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CODE_SIGN_STYLE=Automatic \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
             PRODUCT_BUNDLE_IDENTIFIER=com.danat.fitnesspro \
             archive
+
+      - name: Verify archived app signature and HealthKit entitlement
+        run: |
+          set -euo pipefail
+          ARCHIVED_APP="$(find "$RUNNER_TEMP/FitnessPro.xcarchive/Products/Applications" -maxdepth 2 -type d -name '*.app' -print -quit)"
+          test -n "$ARCHIVED_APP"
+          test -f "$ARCHIVED_APP/embedded.mobileprovision"
+          codesign --verify --deep --strict "$ARCHIVED_APP"
+          codesign -d --entitlements :- "$ARCHIVED_APP" 2>/dev/null > "$RUNNER_TEMP/archive-signed-entitlements.plist"
+          security cms -D -i "$ARCHIVED_APP/embedded.mobileprovision" > "$RUNNER_TEMP/archive-profile.plist"
+          python3 - "$RUNNER_TEMP/archive-signed-entitlements.plist" "$RUNNER_TEMP/archive-profile.plist" <<'PY'
+          import plistlib, sys
+          with open(sys.argv[1], "rb") as f:
+              signed = plistlib.load(f)
+          with open(sys.argv[2], "rb") as f:
+              profile = plistlib.load(f)
+          profile_entitlements = profile.get("Entitlements", {})
+          key = "com.apple.developer.healthkit"
+          if signed.get(key) is not True:
+              raise SystemExit("ARCHIVE ERROR: signed app is missing the HealthKit entitlement.")
+          if profile_entitlements.get(key) is not True:
+              raise SystemExit("APPLE PROFILE ERROR: provisioning profile does not authorize HealthKit. Enable HealthKit for com.danat.fitnesspro in Apple Developer and regenerate the profile.")
+          print("PASS: archived app signature and provisioning profile both include HealthKit.")
+          PY
 
       - name: Verify archived app HealthKit purpose strings
         run: |
@@ -209,6 +231,32 @@ jobs:
           IPA_PATH="$(find "$RUNNER_TEMP/FitnessPro-export" -maxdepth 1 -name '*.ipa' -print -quit)"
           test -n "$IPA_PATH" && test -s "$IPA_PATH"
           echo "IPA_PATH=$IPA_PATH" >> "$GITHUB_ENV"
+
+      - name: Verify exported IPA signature and HealthKit entitlement
+        run: |
+          set -euo pipefail
+          IPA_CONTENTS="$RUNNER_TEMP/FitnessPro-ipa-contents"
+          mkdir -p "$IPA_CONTENTS"
+          ditto -x -k "$IPA_PATH" "$IPA_CONTENTS"
+          EXPORTED_APP="$(find "$IPA_CONTENTS/Payload" -maxdepth 2 -type d -name '*.app' -print -quit)"
+          test -n "$EXPORTED_APP"
+          test -f "$EXPORTED_APP/embedded.mobileprovision"
+          codesign --verify --deep --strict "$EXPORTED_APP"
+          codesign -d --entitlements :- "$EXPORTED_APP" 2>/dev/null > "$RUNNER_TEMP/ipa-signed-entitlements.plist"
+          security cms -D -i "$EXPORTED_APP/embedded.mobileprovision" > "$RUNNER_TEMP/ipa-profile.plist"
+          python3 - "$RUNNER_TEMP/ipa-signed-entitlements.plist" "$RUNNER_TEMP/ipa-profile.plist" <<'PY'
+          import plistlib, sys
+          with open(sys.argv[1], "rb") as f:
+              signed = plistlib.load(f)
+          with open(sys.argv[2], "rb") as f:
+              profile = plistlib.load(f)
+          key = "com.apple.developer.healthkit"
+          if signed.get(key) is not True:
+              raise SystemExit("IPA ERROR: exported app signature is missing the HealthKit entitlement.")
+          if profile.get("Entitlements", {}).get(key) is not True:
+              raise SystemExit("IPA ERROR: exported provisioning profile does not authorize HealthKit.")
+          print("PASS: exported IPA is signed and its provisioning profile authorizes HealthKit.")
+          PY
 
       - name: Upload signed App Store IPA
         uses: actions/upload-artifact@v4
