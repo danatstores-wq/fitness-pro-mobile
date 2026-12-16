@@ -12,11 +12,21 @@ export async function requestAndReadTodaySteps(): Promise<StepReadResult> {
   if (!HealthKit.isAvailable()) return { available: false, steps: null };
 
   // Request read access to step count only. No health data is written.
-  await HealthKit.requestAuthorization({
-    toRead: [HealthKit.QuantityType.stepCount],
-  });
+  try {
+    await HealthKit.requestAuthorization({
+      toRead: [HealthKit.QuantityType.stepCount],
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`HealthKit authorization request failed: ${detail}`);
+  }
 
-  return readTodaySteps();
+  try {
+    return await readTodaySteps();
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`HealthKit step-count query failed: ${detail}`);
+  }
 }
 
 export async function readTodaySteps(): Promise<StepReadResult> {
