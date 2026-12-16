@@ -76,7 +76,7 @@ jobs:
             exit 1
           fi
           echo "PASS: TestFlight uses Google's official test AdMob App ID."
-          echo "PASS: no HealthKit write-purpose description is injected; the app requests read-only step access."
+          /usr/libexec/PlistBuddy -c 'Print :NSHealthUpdateUsageDescription' "$INFO_PLIST"
           /usr/libexec/PlistBuddy -c 'Print :NSUserTrackingUsageDescription' "$INFO_PLIST"
           /usr/libexec/PlistBuddy -c 'Print :NSHealthShareUsageDescription' "$INFO_PLIST"
           /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$INFO_PLIST"
@@ -90,10 +90,8 @@ jobs:
               privacy = plistlib.load(f)
           if info.get("ITSAppUsesNonExemptEncryption") is not False:
               raise SystemExit("Expected ITSAppUsesNonExemptEncryption=false.")
-          if not info.get("NSHealthShareUsageDescription") or not info.get("NSCameraUsageDescription"):
-              raise SystemExit("Missing HealthKit read purpose description or camera purpose string.")
-          if "NSHealthUpdateUsageDescription" in info:
-              raise SystemExit("Read-only Fitness Pro must not declare a HealthKit write-purpose description.")
+          if not info.get("NSHealthShareUsageDescription") or not info.get("NSHealthUpdateUsageDescription") or not info.get("NSCameraUsageDescription"):
+              raise SystemExit("Missing HealthKit read/update purpose description or camera purpose string.")
           if "NSMicrophoneUsageDescription" in info or "NSPhotoLibraryUsageDescription" in info:
               raise SystemExit("Unexpected microphone or broad photo-library permission.")
           if entitlements.get("com.apple.developer.healthkit") is not True:
