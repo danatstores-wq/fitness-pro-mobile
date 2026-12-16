@@ -12,6 +12,7 @@
       "bundleIdentifier": "com.danat.fitnesspro",
       "infoPlist": {
         "NSCameraUsageDescription": "Fitness Pro uses the camera to scan packaged food barcodes and retrieve nutrition information.",
+        "NSHealthUpdateUsageDescription": "Fitness Pro does not save or modify your Health data. It only reads your daily step count to display your activity progress.",
         "ITSAppUsesNonExemptEncryption": false
       },
       "buildNumber": "3",
