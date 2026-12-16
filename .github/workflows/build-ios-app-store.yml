@@ -153,6 +153,25 @@ jobs:
         timeout-minutes: 60
         run: |
           set -euo pipefail
+          MONITOR_LOG="$RUNNER_TEMP/archive-resource-monitor.log"
+          (
+            while true; do
+              {
+                echo "===== $(date -u '+%Y-%m-%dT%H:%M:%SZ') ====="
+                echo "--- disk ---"
+                df -h
+                echo "--- memory ---"
+                memory_pressure 2>&1 || true
+                vm_stat 2>&1 || true
+                echo "--- build processes ---"
+                ps -axo pid,ppid,%cpu,%mem,etime,state,command | grep -E '[x]codebuild|[s]wift-frontend|[S]wiftCompile|[s]wiftc' || true
+              } >> "$MONITOR_LOG" 2>&1
+              sleep 60
+            done
+          ) &
+          MONITOR_PID=$!
+          trap 'kill "$MONITOR_PID" 2>/dev/null || true; wait "$MONITOR_PID" 2>/dev/null || true' EXIT
+
           xcodebuild \
             -workspace "$IOS_WORKSPACE" \
             -scheme "$IOS_SCHEME" \
@@ -172,18 +191,36 @@ jobs:
             archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild-archive.log"
 
       - name: Capture Xcode archive diagnostics
-        if: failure() && steps.archive.outcome == 'failure'
+        if: ${{ always() && steps.archive.outcome != 'success' }}
         run: |
           echo "=== Xcode archive log tail ==="
           if [ -f "$RUNNER_TEMP/xcodebuild-archive.log" ]; then
             tail -n 200 "$RUNNER_TEMP/xcodebuild-archive.log"
           fi
-          echo "=== Runner resources ==="
+          echo "=== Resource monitor (last 250 lines) ==="
+          if [ -f "$RUNNER_TEMP/archive-resource-monitor.log" ]; then
+            tail -n 250 "$RUNNER_TEMP/archive-resource-monitor.log"
+          fi
+          echo "=== Runner resources at diagnostic time ==="
           df -h
+          memory_pressure 2>&1 || true
+          vm_stat 2>&1 || true
           echo "=== Relevant build processes ==="
-          ps aux | grep -E '[x]codebuild|[s]wift-frontend|[S]wiftCompile' || true
+          ps -axo pid,ppid,%cpu,%mem,etime,state,command | grep -E '[x]codebuild|[s]wift-frontend|[S]wiftCompile|[s]wiftc' || true
           echo "=== Archive result bundle ==="
           ls -lah "$RUNNER_TEMP/FitnessPro-archive.xcresult" 2>/dev/null || true
+
+      - name: Preserve failed archive diagnostics
+        if: ${{ always() && steps.archive.outcome != 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fitness-Pro-iOS-archive-diagnostics
+          path: |
+            ${{ runner.temp }}/xcodebuild-archive.log
+            ${{ runner.temp }}/archive-resource-monitor.log
+            ${{ runner.temp }}/FitnessPro-archive.xcresult
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Export App Store IPA
         run: |
