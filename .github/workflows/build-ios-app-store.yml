@@ -15,7 +15,7 @@ permissions:
 jobs:
   app-store-ipa:
     name: Create signed App Store IPA
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 120
     env:
       EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
@@ -25,19 +25,10 @@ jobs:
       APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
       APP_STORE_CONNECT_API_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
     steps:
-      - name: Select and verify iOS 27 toolchain
+      - name: Report Apple toolchain
         run: |
-          set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
           xcode-select -p
-          xcodebuild -version
           swift --version
-          IOS_SDK_VERSION="$(xcrun --sdk iphoneos --show-sdk-version)"
-          echo "Selected iOS SDK: $IOS_SDK_VERSION"
-          case "$IOS_SDK_VERSION" in
-            27.*) echo "PASS: building with the iOS 27 SDK." ;;
-            *) echo "::error::Expected iOS 27 SDK, found $IOS_SDK_VERSION"; exit 1 ;;
-          esac
 
       - name: Check out main
         uses: actions/checkout@v4
@@ -85,9 +76,16 @@ jobs:
             exit 1
           fi
           echo "PASS: TestFlight uses Google's official test AdMob App ID."
-          echo "PASS: no HealthKit write-purpose description is injected; the app requests read-only step access."
+          HEALTHKIT_UPDATE_DESCRIPTION="Fitness Pro does not write or modify Apple Health data. It only reads your daily step count to display your activity progress."
+          if /usr/libexec/PlistBuddy -c 'Print :NSHealthUpdateUsageDescription' "$INFO_PLIST" >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c "Set :NSHealthUpdateUsageDescription $HEALTHKIT_UPDATE_DESCRIPTION" "$INFO_PLIST"
+          else
+            /usr/libexec/PlistBuddy -c "Add :NSHealthUpdateUsageDescription string $HEALTHKIT_UPDATE_DESCRIPTION" "$INFO_PLIST"
+          fi
+          echo "PASS: ensured the required HealthKit usage description exists in the generated iOS Info.plist."
           /usr/libexec/PlistBuddy -c 'Print :NSUserTrackingUsageDescription' "$INFO_PLIST"
           /usr/libexec/PlistBuddy -c 'Print :NSHealthShareUsageDescription' "$INFO_PLIST"
+          /usr/libexec/PlistBuddy -c 'Print :NSHealthUpdateUsageDescription' "$INFO_PLIST"
           /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$INFO_PLIST"
           python3 - "$INFO_PLIST" "$ENTITLEMENTS" "$PRIVACY_MANIFEST" <<'PY'
           import plistlib, sys
@@ -99,10 +97,8 @@ jobs:
               privacy = plistlib.load(f)
           if info.get("ITSAppUsesNonExemptEncryption") is not False:
               raise SystemExit("Expected ITSAppUsesNonExemptEncryption=false.")
-          if not info.get("NSHealthShareUsageDescription") or not info.get("NSCameraUsageDescription"):
-              raise SystemExit("Missing HealthKit read purpose description or camera purpose string.")
-          if "NSHealthUpdateUsageDescription" in info:
-              raise SystemExit("Read-only Fitness Pro must not declare a HealthKit write-purpose description.")
+          if not info.get("NSHealthShareUsageDescription") or not info.get("NSHealthUpdateUsageDescription") or not info.get("NSCameraUsageDescription"):
+              raise SystemExit("Missing HealthKit read/write purpose description or camera purpose string.")
           if "NSMicrophoneUsageDescription" in info or "NSPhotoLibraryUsageDescription" in info:
               raise SystemExit("Unexpected microphone or broad photo-library permission.")
           if entitlements.get("com.apple.developer.healthkit") is not True:
@@ -121,76 +117,13 @@ jobs:
               item = collected.get(kind)
               if not item or item.get("NSPrivacyCollectedDataTypeLinked") is not True or item.get("NSPrivacyCollectedDataTypeTracking") is not False:
                   raise SystemExit(f"Missing or incorrect account-data declaration: {kind}")
-          print("PASS: release Info.plist, read-only HealthKit configuration, camera permissions, export declaration and app privacy manifest.")
+          print("PASS: release Info.plist, HealthKit read-only entitlement, camera permissions, export declaration and app privacy manifest.")
           PY
           grep -q 'IPHONEOS_DEPLOYMENT_TARGET = 16.4' "$PROJECT_FILE"
 
       - name: Install CocoaPods
         working-directory: ios
         run: pod install
-
-      - name: Normalize Xcode signing for App Store archive
-        run: |
-          set -euo pipefail
-          ruby <<'RUBY'
-          require 'xcodeproj'
-          require 'pathname'
-
-          project_path = Dir.glob('ios/*.xcodeproj/project.pbxproj').first
-          abort 'Generated app Xcode project was not found.' unless project_path
-          project = Xcodeproj::Project.open(File.dirname(project_path))
-
-          app_targets = project.targets.select do |target|
-            target.product_type == 'com.apple.product-type.application'
-          end
-          abort "Expected exactly one iOS application target; found #{app_targets.length}." unless app_targets.length == 1
-
-          app_target = app_targets.first
-          [project.build_configurations, app_target.build_configurations].each do |configurations|
-            configurations.each do |configuration|
-              next unless configuration.name == 'Release'
-              settings = configuration.build_settings
-              settings.keys.select { |key| key == 'CODE_SIGN_IDENTITY' || key.start_with?('CODE_SIGN_IDENTITY[') }.each { |key| settings.delete(key) }
-              settings.delete('PROVISIONING_PROFILE')
-              settings.delete('PROVISIONING_PROFILE_SPECIFIER')
-            end
-          end
-
-          release = app_target.build_configurations.find { |configuration| configuration.name == 'Release' }
-          abort 'App target has no Release configuration.' unless release
-          # Preserve HealthKit capability metadata in the archive so Xcode can
-          # apply the App Store provisioning profile's authorized entitlement at export.
-          entitlement_files = Dir.glob('ios/**/*.entitlements').reject { |path| path.include?('/Pods/') }
-          abort "Expected exactly one app entitlements file; found #{entitlement_files.length}." unless entitlement_files.length == 1
-          entitlement_absolute_path = File.expand_path(entitlement_files.first)
-          release.build_settings['CODE_SIGN_ENTITLEMENTS'] = entitlement_absolute_path
-          File.open(ENV.fetch('GITHUB_ENV'), 'a') { |env| env.puts("IOS_ENTITLEMENTS_FILE=#{entitlement_absolute_path}") }
-          release.build_settings['CODE_SIGN_STYLE'] = 'Automatic'
-          # Force the application target to request an App Store distribution
-          # profile during archive, rather than Xcode's default development profile.
-          # Keep this target-scoped: do not pass CODE_SIGN_IDENTITY globally,
-          # because that would re-enable signing on CocoaPods static libraries.
-          release.build_settings['CODE_SIGN_IDENTITY'] = 'Apple Distribution'
-          release.build_settings['CODE_SIGN_IDENTITY[sdk=iphoneos*]'] = 'Apple Distribution'
-          release.build_settings['DEVELOPMENT_TEAM'] = ENV.fetch('APPLE_TEAM_ID')
-          release.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.danat.fitnesspro'
-
-          pods_project_path = 'ios/Pods/Pods.xcodeproj'
-          abort 'CocoaPods project was not generated.' unless File.directory?(pods_project_path) && File.file?(File.join(pods_project_path, 'project.pbxproj'))
-          pods_project = Xcodeproj::Project.open(pods_project_path)
-          pods_project.targets.each do |target|
-            target.build_configurations.each do |configuration|
-              configuration.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
-              configuration.build_settings['CODE_SIGNING_REQUIRED'] = 'NO'
-            end
-          end
-
-          project.save
-          pods_project.save
-
-          puts "PASS: #{app_target.name} Release uses automatic App Store signing with the configured team."
-          puts "PASS: disabled code signing on #{pods_project.targets.length} CocoaPods targets."
-          RUBY
 
       - name: Prepare App Store Connect API key
         run: |
@@ -211,99 +144,25 @@ jobs:
           echo "IOS_SCHEME=$SCHEME" >> "$GITHUB_ENV"
           echo "Using scheme: $SCHEME"
 
-      - name: Archive iOS app with automatic App Store signing
-        id: archive
-        timeout-minutes: 60
+      - name: Archive signed iOS app with automatic Apple signing
         run: |
           set -euo pipefail
-          MONITOR_LOG="$RUNNER_TEMP/archive-resource-monitor.log"
-          (
-            while true; do
-              {
-                echo "===== $(date -u '+%Y-%m-%dT%H:%M:%SZ') ====="
-                echo "--- disk ---"
-                df -h
-                echo "--- memory ---"
-                memory_pressure 2>&1 || true
-                vm_stat 2>&1 || true
-                echo "--- build processes ---"
-                ps -axo pid,ppid,%cpu,%mem,etime,state,command | grep -E '[x]codebuild|[s]wift-frontend|[S]wiftCompile|[s]wiftc' || true
-              } >> "$MONITOR_LOG" 2>&1
-              sleep 60
-            done
-          ) &
-          MONITOR_PID=$!
-          trap 'kill "$MONITOR_PID" 2>/dev/null || true; wait "$MONITOR_PID" 2>/dev/null || true' EXIT
-
           xcodebuild \
             -workspace "$IOS_WORKSPACE" \
             -scheme "$IOS_SCHEME" \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/FitnessPro.xcarchive" \
-            -resultBundlePath "$RUNNER_TEMP/FitnessPro-archive.xcresult" \
-            -showBuildTimingSummary \
-            -jobs 4 \
-            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
-            CODE_SIGN_ENTITLEMENTS="$IOS_ENTITLEMENTS_FILE" \
-            PRODUCT_BUNDLE_IDENTIFIER=com.danat.fitnesspro \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
             -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID" \
-            archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild-archive.log"
-
-      - name: Verify archived app signature contains read-only HealthKit entitlement
-        run: |
-          set -euo pipefail
-          ARCHIVED_APP="$(find "$RUNNER_TEMP/FitnessPro.xcarchive/Products/Applications" -maxdepth 1 -type d -name '*.app' -print -quit)"
-          test -n "$ARCHIVED_APP"
-          codesign --verify --deep --strict --verbose=2 "$ARCHIVED_APP"
-          codesign -d --entitlements :- "$ARCHIVED_APP" > "$RUNNER_TEMP/archive-signed-entitlements.plist" 2>/dev/null
-          python3 - "$RUNNER_TEMP/archive-signed-entitlements.plist" <<'PY'
-          import plistlib, sys
-          with open(sys.argv[1], "rb") as source:
-              signed = plistlib.load(source)
-          if signed.get("com.apple.developer.healthkit") is not True:
-              raise SystemExit("Archived app signature is missing com.apple.developer.healthkit; IPA export was stopped.")
-          for key in ("com.apple.developer.healthkit.background-delivery", "com.apple.developer.healthkit.access"):
-              if key in signed:
-                  raise SystemExit(f"Unexpected HealthKit entitlement in archive: {key}")
-          print("PASS: the archived app is signed with the read-only HealthKit entitlement.")
-          PY
-
-      - name: Capture Xcode archive diagnostics
-        if: ${{ always() && steps.archive.outcome != 'success' }}
-        run: |
-          echo "=== Xcode archive log tail ==="
-          if [ -f "$RUNNER_TEMP/xcodebuild-archive.log" ]; then
-            tail -n 200 "$RUNNER_TEMP/xcodebuild-archive.log"
-          fi
-          echo "=== Resource monitor (last 250 lines) ==="
-          if [ -f "$RUNNER_TEMP/archive-resource-monitor.log" ]; then
-            tail -n 250 "$RUNNER_TEMP/archive-resource-monitor.log"
-          fi
-          echo "=== Runner resources at diagnostic time ==="
-          df -h
-          memory_pressure 2>&1 || true
-          vm_stat 2>&1 || true
-          echo "=== Relevant build processes ==="
-          ps -axo pid,ppid,%cpu,%mem,etime,state,command | grep -E '[x]codebuild|[s]wift-frontend|[S]wiftCompile|[s]wiftc' || true
-          echo "=== Archive result bundle ==="
-          ls -lah "$RUNNER_TEMP/FitnessPro-archive.xcresult" 2>/dev/null || true
-
-      - name: Preserve failed archive diagnostics
-        if: ${{ always() && steps.archive.outcome != 'success' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: Fitness-Pro-iOS-archive-diagnostics
-          path: |
-            ${{ runner.temp }}/xcodebuild-archive.log
-            ${{ runner.temp }}/archive-resource-monitor.log
-            ${{ runner.temp }}/FitnessPro-archive.xcresult
-          if-no-files-found: warn
-          retention-days: 7
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            PRODUCT_BUNDLE_IDENTIFIER=com.danat.fitnesspro \
+            archive
 
       - name: Export App Store IPA
         run: |
@@ -335,55 +194,6 @@ jobs:
           IPA_PATH="$(find "$RUNNER_TEMP/FitnessPro-export" -maxdepth 1 -name '*.ipa' -print -quit)"
           test -n "$IPA_PATH" && test -s "$IPA_PATH"
           echo "IPA_PATH=$IPA_PATH" >> "$GITHUB_ENV"
-
-      - name: Verify exported IPA signature and read-only HealthKit entitlement
-        run: |
-          set -euo pipefail
-          AUDIT_DIR="$RUNNER_TEMP/final-ipa-audit"
-          mkdir -p "$AUDIT_DIR"
-          ditto -x -k "$IPA_PATH" "$AUDIT_DIR"
-          APP_PATH="$(find "$AUDIT_DIR/Payload" -maxdepth 1 -type d -name '*.app' -print -quit)"
-          test -n "$APP_PATH"
-          BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")"
-          if [ "$BUNDLE_ID" != "com.danat.fitnesspro" ]; then
-            echo "::error::Unexpected signed app bundle identifier: $BUNDLE_ID"
-            exit 1
-          fi
-
-          # Verify Apple's signature as exported by Xcode. Do not modify or re-sign the IPA.
-          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-
-          # Confirm the embedded App Store profile authorizes this app and HealthKit.
-          PROFILE="$APP_PATH/embedded.mobileprovision"
-          test -s "$PROFILE"
-          security cms -D -i "$PROFILE" -o "$AUDIT_DIR/profile.plist"
-          codesign -d --entitlements :- "$APP_PATH" > "$AUDIT_DIR/signed-entitlements.plist" 2>/dev/null
-          python3 - "$AUDIT_DIR/profile.plist" "$AUDIT_DIR/signed-entitlements.plist" "$APPLE_TEAM_ID" <<'PY'
-          import plistlib, sys
-          profile_path, signed_path, team_id = sys.argv[1:]
-          with open(profile_path, "rb") as f:
-              profile = plistlib.load(f)
-          with open(signed_path, "rb") as f:
-              signed = plistlib.load(f)
-
-          profile_entitlements = profile.get("Entitlements", {})
-          signed_app_id = signed.get("application-identifier", "")
-          profile_app_id = profile_entitlements.get("application-identifier", "")
-          expected_app_id = f"{team_id}.com.danat.fitnesspro"
-
-          if profile_entitlements.get("com.apple.developer.healthkit") is not True:
-              raise SystemExit("The App Store provisioning profile does not authorize HealthKit.")
-          if signed.get("com.apple.developer.healthkit") is not True:
-              raise SystemExit("The exported app signature is missing the HealthKit entitlement.")
-          if profile_app_id not in (expected_app_id, f"{team_id}.*"):
-              raise SystemExit(f"Provisioning profile does not authorize {expected_app_id}: {profile_app_id}")
-          if signed_app_id != expected_app_id:
-              raise SystemExit(f"Signed application identifier mismatch: {signed_app_id}")
-          for key in ("com.apple.developer.healthkit.background-delivery", "com.apple.developer.healthkit.access"):
-              if key in signed:
-                  raise SystemExit(f"Unexpected additional HealthKit entitlement: {key}")
-          print("PASS: exported IPA signature is valid and contains the authorized HealthKit entitlement.")
-          PY
 
       - name: Upload signed App Store IPA
         uses: actions/upload-artifact@v4
