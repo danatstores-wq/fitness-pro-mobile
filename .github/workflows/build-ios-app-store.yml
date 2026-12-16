@@ -162,7 +162,7 @@ jobs:
           release.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.danat.fitnesspro'
 
           pods_project_path = 'ios/Pods/Pods.xcodeproj'
-          abort 'CocoaPods project was not generated.' unless File.file?(pods_project_path)
+          abort 'CocoaPods project was not generated.' unless File.directory?(pods_project_path) && File.file?(File.join(pods_project_path, 'project.pbxproj'))
           pods_project = Xcodeproj::Project.open(pods_project_path)
           pods_project.targets.each do |target|
             target.build_configurations.each do |configuration|
