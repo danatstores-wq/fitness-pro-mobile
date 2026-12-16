@@ -186,7 +186,9 @@ jobs:
             -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
             -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGNING_REQUIRED=YES \
             PRODUCT_BUNDLE_IDENTIFIER=com.danat.fitnesspro \
             archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild-archive.log"
 
@@ -253,7 +255,7 @@ jobs:
           test -n "$IPA_PATH" && test -s "$IPA_PATH"
           echo "IPA_PATH=$IPA_PATH" >> "$GITHUB_ENV"
 
-      - name: Verify and finalize IPA signature with read-only HealthKit entitlement
+      - name: Verify exported IPA signature and read-only HealthKit entitlement
         run: |
           set -euo pipefail
           AUDIT_DIR="$RUNNER_TEMP/final-ipa-audit"
@@ -267,73 +269,40 @@ jobs:
             exit 1
           fi
 
-          # Confirm the App Store provisioning profile explicitly authorizes HealthKit.
+          # Verify Apple's signature as exported by Xcode. Do not modify or re-sign the IPA.
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+
+          # Confirm the embedded App Store profile authorizes this app and HealthKit.
           PROFILE="$APP_PATH/embedded.mobileprovision"
           test -s "$PROFILE"
           security cms -D -i "$PROFILE" -o "$AUDIT_DIR/profile.plist"
-          python3 - "$AUDIT_DIR/profile.plist" <<'PY'
+          codesign -d --entitlements :- "$APP_PATH" > "$AUDIT_DIR/signed-entitlements.plist" 2>/dev/null
+          python3 - "$AUDIT_DIR/profile.plist" "$AUDIT_DIR/signed-entitlements.plist" "$APPLE_TEAM_ID" <<'PY'
           import plistlib, sys
-          with open(sys.argv[1], "rb") as f:
+          profile_path, signed_path, team_id = sys.argv[1:]
+          with open(profile_path, "rb") as f:
               profile = plistlib.load(f)
-          entitlements = profile.get("Entitlements", {})
-          if entitlements.get("com.apple.developer.healthkit") is not True:
-              raise SystemExit("The App Store provisioning profile does not authorize HealthKit. Check the App ID capability and regenerate its App Store profile.")
-          print("PASS: embedded App Store provisioning profile authorizes HealthKit.")
-          PY
-
-          # Xcode exported a validly signed app but omitted the HealthKit key from
-          # its signed entitlement blob. Merge the project's read-only entitlement
-          # into the exported signature, retaining Apple's existing app/team keys.
-          PROJECT_ENTITLEMENTS="$(find ios -type f -name '*.entitlements' -not -path '*/Pods/*' -print -quit)"
-          test -s "$PROJECT_ENTITLEMENTS"
-          SIGNED_ENTITLEMENTS="$AUDIT_DIR/signed-entitlements.plist"
-          codesign -d --entitlements :- "$APP_PATH" > "$SIGNED_ENTITLEMENTS" 2>/dev/null
-          MERGED_ENTITLEMENTS="$AUDIT_DIR/merged-entitlements.plist"
-          python3 - "$SIGNED_ENTITLEMENTS" "$PROJECT_ENTITLEMENTS" "$MERGED_ENTITLEMENTS" <<'PY'
-          import plistlib, sys
-          with open(sys.argv[1], "rb") as f:
+          with open(signed_path, "rb") as f:
               signed = plistlib.load(f)
-          with open(sys.argv[2], "rb") as f:
-              project = plistlib.load(f)
-          if project.get("com.apple.developer.healthkit") is not True:
-              raise SystemExit("Generated app entitlements do not enable HealthKit.")
-          if "NSHealthUpdateUsageDescription" in project:
-              raise SystemExit("Unexpected HealthKit write-purpose declaration in the entitlement file.")
-          if "com.apple.developer.healthkit.background-delivery" in project or "com.apple.developer.healthkit.access" in project:
-              raise SystemExit("Unexpected HealthKit background-delivery or clinical-record entitlement.")
-          signed["com.apple.developer.healthkit"] = True
-          with open(sys.argv[3], "wb") as f:
-              plistlib.dump(signed, f, fmt=plistlib.FMT_XML, sort_keys=False)
-          print("PASS: prepared merged app entitlements with read-only HealthKit access.")
-          PY
 
-          SIGNING_IDENTITY="$(codesign -dv --verbose=4 "$APP_PATH" 2>&1 | sed -n 's/^Authority=//p' | grep -m1 '^Apple Distribution:')"
-          if [ -z "$SIGNING_IDENTITY" ]; then
-            echo "::error::Could not identify the Apple Distribution certificate used to export the IPA."
-            codesign -dv --verbose=4 "$APP_PATH" 2>&1 || true
-            exit 1
-          fi
-          echo "Re-signing app with the existing distribution identity and HealthKit entitlement."
-          codesign --force --sign "$SIGNING_IDENTITY" \
-            --entitlements "$MERGED_ENTITLEMENTS" \
-            --preserve-metadata=identifier,requirements,flags,runtime \
-            --generate-entitlement-der \
-            "$APP_PATH"
-          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-          codesign -d --entitlements :- "$APP_PATH" > "$AUDIT_DIR/final-signed-entitlements.plist" 2>/dev/null
-          python3 - "$AUDIT_DIR/final-signed-entitlements.plist" <<'PY'
-          import plistlib, sys
-          with open(sys.argv[1], "rb") as f:
-              entitlements = plistlib.load(f)
-          if entitlements.get("com.apple.developer.healthkit") is not True:
-              raise SystemExit("FINAL IPA SIGNATURE IS MISSING com.apple.developer.healthkit.")
-          if "com.apple.developer.healthkit.background-delivery" in entitlements or "com.apple.developer.healthkit.access" in entitlements:
-              raise SystemExit("Unexpected additional HealthKit capability in final IPA.")
-          print("PASS: final signed IPA contains the HealthKit read entitlement only.")
+          profile_entitlements = profile.get("Entitlements", {})
+          signed_app_id = signed.get("application-identifier", "")
+          profile_app_id = profile_entitlements.get("application-identifier", "")
+          expected_app_id = f"{team_id}.com.danat.fitnesspro"
+
+          if profile_entitlements.get("com.apple.developer.healthkit") is not True:
+              raise SystemExit("The App Store provisioning profile does not authorize HealthKit.")
+          if signed.get("com.apple.developer.healthkit") is not True:
+              raise SystemExit("The exported app signature is missing the HealthKit entitlement.")
+          if profile_app_id not in (expected_app_id, f"{team_id}.*"):
+              raise SystemExit(f"Provisioning profile does not authorize {expected_app_id}: {profile_app_id}")
+          if signed_app_id != expected_app_id:
+              raise SystemExit(f"Signed application identifier mismatch: {signed_app_id}")
+          for key in ("com.apple.developer.healthkit.background-delivery", "com.apple.developer.healthkit.access"):
+              if key in signed:
+                  raise SystemExit(f"Unexpected additional HealthKit entitlement: {key}")
+          print("PASS: exported IPA signature is valid and contains the authorized HealthKit entitlement.")
           PY
-          # Repackage the verified, re-signed app as the artifact IPA.
-          ditto -c -k --sequesterRsrc "$AUDIT_DIR/." "$RUNNER_TEMP/FitnessPro-finalized.ipa"
-          mv "$RUNNER_TEMP/FitnessPro-finalized.ipa" "$IPA_PATH"
 
       - name: Upload signed App Store IPA
         uses: actions/upload-artifact@v4
