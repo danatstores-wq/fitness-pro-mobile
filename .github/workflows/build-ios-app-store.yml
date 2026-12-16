@@ -15,7 +15,7 @@ permissions:
 jobs:
   app-store-ipa:
     name: Create signed App Store IPA
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
       EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
@@ -25,12 +25,25 @@ jobs:
       APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
       APP_STORE_CONNECT_API_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
     steps:
-      - name: Report Apple toolchain
+      - name: Verify Xcode 27 toolchain
         run: |
+          set -euo pipefail
           xcode-select -p
+          xcodebuild -version
           swift --version
+          IOS_SDK_VERSION="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iOS SDK: $IOS_SDK_VERSION"
+          case "$IOS_SDK_VERSION" in
+            27.*) ;;
+            *) echo "::error::Expected iOS SDK 27.x, found $IOS_SDK_VERSION"; exit 1 ;;
+          esac
+          XCODE_VERSION="$(xcodebuild -version | awk '/^Xcode / {print $2}')"
+          case "$XCODE_VERSION" in
+            27.*) ;;
+            *) echo "::error::Expected Xcode 27.x, found $XCODE_VERSION"; exit 1 ;;
+          esac
 
-      - name: Check out main
+      - name: Check out selected branch
         uses: actions/checkout@v4
 
       - name: Set up Node.js
