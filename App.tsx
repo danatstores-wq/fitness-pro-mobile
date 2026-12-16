@@ -905,7 +905,11 @@ function ActivityTracker({language,weightKg,heightCm,stepsEnabled,setStepsEnable
    const result=await requestAndReadTodaySteps();
    if(!result.available){setStepsMessage(ar?"افتح التطبيق المثبّت لاستخدام Apple Health أو Health Connect.":fr?"Ouvrez l’application installée pour utiliser Apple Health ou Health Connect.":"Open the installed app to use Apple Health or Health Connect.");}
    else{setStepsEnabled(true);setSteps(result.steps);}
-  }catch(error){setStepsMessage(ar?"لم يتم منح إذن قراءة الخطوات. يمكنك السماح به من إعدادات الصحة.":fr?"L’accès aux pas n’a pas été accordé. Autorisez-le dans les réglages santé.":"Step access was not granted. You can allow it in your health settings.");}
+   }catch(error){
+    const detail=error instanceof Error?error.message:String(error);
+    console.error("[Fitness Pro] HealthKit connect failed:",error);
+    setStepsMessage((ar?"تعذر ربط Apple Health: ":fr?"Échec de la connexion à Apple Health : ":"Apple Health connection failed: ")+detail);
+   }
   finally{setStepsLoading(false);}
  };
  useEffect(()=>{if(stepsEnabled)void refreshSteps();},[stepsEnabled]);
