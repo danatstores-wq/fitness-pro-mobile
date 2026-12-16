@@ -164,7 +164,8 @@ jobs:
           abort "Expected exactly one app entitlements file; found #{entitlement_files.length}." unless entitlement_files.length == 1
           entitlement_relative_path = Pathname.new(entitlement_files.first).relative_path_from(Pathname.new('ios')).to_s
           release.build_settings['CODE_SIGN_ENTITLEMENTS'] = "$(SRCROOT)/#{entitlement_relative_path}"
-          release.build_settings['CODE_SIGN_STYLE'] = 'Manual'
+          release.build_settings['CODE_SIGN_STYLE'] = 'Automatic'
+          settings['DEVELOPMENT_TEAM'] = ENV.fetch('APPLE_TEAM_ID')
           release.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.danat.fitnesspro'
 
           pods_project_path = 'ios/Pods/Pods.xcodeproj'
@@ -180,7 +181,7 @@ jobs:
           project.save
           pods_project.save
 
-          puts "PASS: #{app_target.name} Release uses automatic team signing without a forced identity."
+          puts "PASS: #{app_target.name} Release uses automatic App Store signing with the configured team."
           puts "PASS: disabled code signing on #{pods_project.targets.length} CocoaPods targets."
           RUBY
 
@@ -236,9 +237,15 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/FitnessPro-archive.xcresult" \
             -showBuildTimingSummary \
             -jobs 4 \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGNING_REQUIRED=YES \
             PRODUCT_BUNDLE_IDENTIFIER=com.danat.fitnesspro \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID" \
             archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild-archive.log"
 
       - name: Capture Xcode archive diagnostics
