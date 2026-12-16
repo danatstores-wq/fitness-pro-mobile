@@ -1,7 +1,6 @@
 # Configure manual App Store signing for the app target only.
 # CocoaPods targets remain unsigned to avoid static-library signing failures.
 require 'xcodeproj'
-require 'pathname'
 
 project_path = Dir.glob('ios/*.xcodeproj/project.pbxproj').first or abort 'No Xcode project in ios/'
 project = Xcodeproj::Project.open(File.dirname(project_path))
@@ -11,11 +10,10 @@ abort "Expected exactly one app target, found #{apps.map(&:name)}" unless apps.s
 app = apps.first
 config = app.build_configurations.find { |c| c.name == 'Release' } or abort 'No app Release configuration'
 settings = config.build_settings
-entitlements = settings['CODE_SIGN_ENTITLEMENTS']
-abort 'CODE_SIGN_ENTITLEMENTS is missing from the generated app target.' unless entitlements && !entitlements.empty?
-entitlements_path = Pathname.new(entitlements)
-entitlements_path = Pathname.new('ios').join(entitlements_path) unless entitlements_path.absolute?
-abort "HealthKit entitlements file not found: #{entitlements_path}" unless entitlements_path.file?
+entitlement_files = Dir.glob('ios/**/*.entitlements').reject { |path| path.include?('/Pods/') }
+abort "Expected exactly one app entitlements file, found #{entitlement_files.length}." unless entitlement_files.length == 1
+entitlements_path = File.expand_path(entitlement_files.first)
+settings['CODE_SIGN_ENTITLEMENTS'] = entitlements_path
 
 settings['CODE_SIGN_STYLE'] = 'Manual'
 settings['DEVELOPMENT_TEAM'] = ENV.fetch('TEAM_ID')
@@ -24,7 +22,6 @@ settings['CODE_SIGN_IDENTITY[sdk=iphoneos*]'] = 'Apple Distribution'
 settings['PROVISIONING_PROFILE_SPECIFIER'] = ENV.fetch('PROFILE_NAME')
 settings['PROVISIONING_PROFILE'] = ENV.fetch('PROFILE_UUID')
 settings['PRODUCT_BUNDLE_IDENTIFIER'] = ENV.fetch('BUNDLE_ID')
-settings['CODE_SIGN_ENTITLEMENTS'] = entitlements_path.to_s
 settings['CODE_SIGNING_ALLOWED'] = 'YES'
 settings['CODE_SIGNING_REQUIRED'] = 'YES'
 project.save
