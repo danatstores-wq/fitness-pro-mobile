@@ -129,6 +129,55 @@ jobs:
         working-directory: ios
         run: pod install
 
+      - name: Normalize Xcode signing for App Store archive
+        run: |
+          set -euo pipefail
+          ruby <<'RUBY'
+          require 'xcodeproj'
+
+          project_path = Dir.glob('ios/*.xcodeproj/project.pbxproj').first
+          abort 'Generated app Xcode project was not found.' unless project_path
+          project = Xcodeproj::Project.open(File.dirname(project_path))
+
+          app_targets = project.targets.select do |target|
+            target.product_type == 'com.apple.product-type.application'
+          end
+          abort "Expected exactly one iOS application target; found #{app_targets.length}." unless app_targets.length == 1
+
+          app_target = app_targets.first
+          [project.build_configurations, app_target.build_configurations].each do |configurations|
+            configurations.each do |configuration|
+              next unless configuration.name == 'Release'
+              settings = configuration.build_settings
+              settings.keys.grep(/\\ACODE_SIGN_IDENTITY(?:\\[.*\\])?\\z/).each { |key| settings.delete(key) }
+              settings.delete('PROVISIONING_PROFILE')
+              settings.delete('PROVISIONING_PROFILE_SPECIFIER')
+            end
+          end
+
+          release = app_target.build_configurations.find { |configuration| configuration.name == 'Release' }
+          abort 'App target has no Release configuration.' unless release
+          release.build_settings['CODE_SIGN_STYLE'] = 'Automatic'
+          release.build_settings['DEVELOPMENT_TEAM'] = ENV.fetch('APPLE_TEAM_ID')
+          release.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.danat.fitnesspro'
+
+          pods_project_path = 'ios/Pods/Pods.xcodeproj'
+          abort 'CocoaPods project was not generated.' unless File.file?(pods_project_path)
+          pods_project = Xcodeproj::Project.open(pods_project_path)
+          pods_project.targets.each do |target|
+            target.build_configurations.each do |configuration|
+              configuration.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
+              configuration.build_settings['CODE_SIGNING_REQUIRED'] = 'NO'
+            end
+          end
+
+          project.save
+          pods_project.save
+
+          puts "PASS: #{app_target.name} Release uses automatic team signing without a forced identity."
+          puts "PASS: disabled code signing on #{pods_project.targets.length} CocoaPods targets."
+          RUBY
+
       - name: Prepare App Store Connect API key
         run: |
           set -euo pipefail
@@ -187,7 +236,6 @@ jobs:
             -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CODE_SIGN_STYLE=Automatic \
-            CODE_SIGN_IDENTITY="Apple Distribution" \
             PRODUCT_BUNDLE_IDENTIFIER=com.danat.fitnesspro \
             archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild-archive.log"
 
