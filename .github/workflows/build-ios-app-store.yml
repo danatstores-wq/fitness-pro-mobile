@@ -149,7 +149,7 @@ jobs:
             configurations.each do |configuration|
               next unless configuration.name == 'Release'
               settings = configuration.build_settings
-              settings.keys.grep(/\\ACODE_SIGN_IDENTITY(?:\\[.*\\])?\\z/).each { |key| settings.delete(key) }
+              settings.keys.select { |key| key == 'CODE_SIGN_IDENTITY' || key.start_with?('CODE_SIGN_IDENTITY[') }.each { |key| settings.delete(key) }
               settings.delete('PROVISIONING_PROFILE')
               settings.delete('PROVISIONING_PROFILE_SPECIFIER')
             end
