@@ -276,7 +276,7 @@ jobs:
           print("PASS: final signed IPA contains the HealthKit read entitlement only.")
           PY
           # Repackage the verified, re-signed app as the artifact IPA.
-          ditto -c -k --sequesterRsrc --keepParent "$AUDIT_DIR/Payload" "$RUNNER_TEMP/FitnessPro-finalized.ipa"
+          ditto -c -k --sequesterRsrc "$AUDIT_DIR/." "$RUNNER_TEMP/FitnessPro-finalized.ipa"
           mv "$RUNNER_TEMP/FitnessPro-finalized.ipa" "$IPA_PATH"
 
       - name: Upload signed App Store IPA
