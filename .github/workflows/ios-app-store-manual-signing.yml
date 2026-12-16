@@ -132,6 +132,15 @@ jobs:
             PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
             archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild-archive.log"
 
+      - name: Preserve archive failure diagnostics
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fitness-Pro-iOS-manual-signing-diagnostics
+          path: ${{ runner.temp }}/xcodebuild-archive.log
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Export App Store IPA
         run: |
           set -euo pipefail
