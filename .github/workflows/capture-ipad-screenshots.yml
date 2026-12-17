@@ -119,29 +119,55 @@ jobs:
           # Hosted macOS simulator services can stall during first boot. Bound
           # every simctl call so the job fails with diagnostics instead of hanging.
           python3 - "$UDID" "$APP_PATH" "$SCREENSHOT_DIR/Fitness-Pro-iPad-13-inch.png" <<'PY'
-          import json, subprocess, sys, time
+          import json, os, subprocess, sys, time
           udid, app, screenshot = sys.argv[1:]
 
-          def run(args, seconds, check=True):
+          def run(args, seconds, check=True, retries=0):
               cmd = ["xcrun", "simctl", *args]
-              print("+", " ".join(cmd), flush=True)
-              try:
-                  return subprocess.run(cmd, check=check, timeout=seconds,
-                                        text=True, stdout=subprocess.PIPE,
-                                        stderr=subprocess.STDOUT)
-              except subprocess.TimeoutExpired:
-                  print(f"::error::Timed out after {seconds}s: {' '.join(cmd)}", flush=True)
-                  raise SystemExit(1)
+              for attempt in range(retries + 1):
+                  print("+", " ".join(cmd), flush=True)
+                  try:
+                      result = subprocess.run(cmd, check=False, timeout=seconds,
+                                              text=True, stdout=subprocess.PIPE,
+                                              stderr=subprocess.STDOUT)
+                  except subprocess.TimeoutExpired:
+                      print(f"::warning::Timed out after {seconds}s: {' '.join(cmd)} "
+                            f"(attempt {attempt + 1}/{retries + 1})", flush=True)
+                      if attempt < retries:
+                          time.sleep(10)
+                          continue
+                      print("::error::CoreSimulator did not respond to simctl.", flush=True)
+                      raise SystemExit(1)
+                  if check and result.returncode != 0:
+                      print(result.stdout, flush=True)
+                      raise SystemExit(result.returncode)
+                  return result
 
-          # Start the Simulator UI as well as the device service.
-          run(["boot", udid], 60, check=False)
-          subprocess.run(["open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", udid],
-                         timeout=30, check=False)
-          
-          # Poll device state instead of blocking indefinitely in bootstatus -b.
+          # Resolve Simulator from the active Xcode installation. Do not rely
+          # on Launch Services knowing the application name "Simulator".
+          developer_dir = subprocess.run(["xcode-select", "-p"], check=True,
+                                         text=True, stdout=subprocess.PIPE).stdout.strip()
+          simulator_app = os.path.join(developer_dir, "Applications", "Simulator.app")
+          if not os.path.isdir(simulator_app):
+              print(f"::error::Simulator.app was not found at {simulator_app}", flush=True)
+              raise SystemExit(1)
+          print(f"Launching Simulator from: {simulator_app}", flush=True)
+          opened = subprocess.run(["open", simulator_app, "--args",
+                                   "-CurrentDeviceUDID", udid],
+                                  timeout=45, check=False, text=True,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+          if opened.returncode != 0:
+              print(f"::warning::Simulator UI launch returned {opened.returncode}: "
+                    f"{opened.stdout}", flush=True)
+
+          # Boot after the Simulator app is opened so CoreSimulator is initialized.
+          run(["boot", udid], 90, check=False, retries=1)
+
+          # CoreSimulator can be slow to initialize on hosted runners. Retry
+          # transient simctl list timeouts rather than aborting on the first one.
           booted = False
           for attempt in range(1, 61):
-              result = run(["list", "devices", "available", "-j"], 25)
+              result = run(["list", "devices", "available", "-j"], 45, retries=2)
               try:
                   devices = json.loads(result.stdout).get("devices", {})
                   booted = any(d.get("udid") == udid and d.get("state") == "Booted"
@@ -153,7 +179,11 @@ jobs:
                   break
               time.sleep(10)
           if not booted:
-              run(["list", "devices", "available"], 30, check=False)
+              print("::group::CoreSimulator diagnostics", flush=True)
+              subprocess.run(["xcrun", "simctl", "list", "devices"], timeout=45, check=False)
+              subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/com.apple.CoreSimulator.CoreSimulatorService"],
+                             timeout=30, check=False)
+              print("::endgroup::", flush=True)
               print("::error::iPad simulator did not reach Booted state within 10 minutes.")
               raise SystemExit(1)
 
