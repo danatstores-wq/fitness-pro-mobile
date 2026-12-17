@@ -90,10 +90,10 @@ jobs:
           """
 
           if 'signingConfigs.create("release")' not in source:
-              build_types = re.search(r"(?m)^\\s*buildTypes\\s*\\{", source)
+              build_types = re.search(r"(?m)^\s*buildTypes\s*\{", source)
               if not build_types:
                   raise SystemExit("Unable to find buildTypes in generated Gradle file")
-              source = source[:build_types.start()] + config + "\\n" + source[build_types.start():]
+              source = source[:build_types.start()] + config + "\n" + source[build_types.start():]
 
           def block_end(text, opening_brace):
               depth = 0
@@ -106,14 +106,14 @@ jobs:
                           return index
               raise SystemExit("Unbalanced Gradle braces")
 
-          build_match = re.search(r"(?m)^\\s*buildTypes\\s*\\{", source)
+          build_match = re.search(r"(?m)^\s*buildTypes\s*\{", source)
           if not build_match:
               raise SystemExit("Unable to find buildTypes block")
           build_open = source.find("{", build_match.start())
           build_close = block_end(source, build_open)
           build_block = source[build_open + 1:build_close]
 
-          release_match = re.search(r"(?m)^\\s*release\\s*\\{", build_block)
+          release_match = re.search(r"(?m)^\s*release\s*\{", build_block)
           if not release_match:
               raise SystemExit("Unable to find release build type")
           release_open = build_block.find("{", release_match.start())
@@ -122,13 +122,13 @@ jobs:
 
           signing_line = 'signingConfig signingConfigs.getByName("release")'
           release_block, count = re.subn(
-              r"(?m)^([ \\t]*)signingConfig\\s+[^\\n]+$",
+              r"(?m)^([ \t]*)signingConfig\s+[^\n]+$",
               lambda match: match.group(1) + signing_line,
               release_block,
           )
           if count == 0:
-              release_indent = re.search(r"(?m)^(\\s*)release\\s*\\{", build_block).group(1) + "    "
-              release_block = "\\n" + release_indent + signing_line + release_block
+              release_indent = re.search(r"(?m)^(\s*)release\s*\{", build_block).group(1) + "    "
+              release_block = "\n" + release_indent + signing_line + release_block
 
           build_block = (
               build_block[:release_open + 1]
