@@ -75,10 +75,10 @@ jobs:
           export ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD
           {
             echo "ANDROID_KEYSTORE_PASSWORD<<FITNESS_PRO_SECRET"
-            printf '%s\\n' "$ANDROID_KEYSTORE_PASSWORD"
+            printf '%s\n' "$ANDROID_KEYSTORE_PASSWORD"
             echo "FITNESS_PRO_SECRET"
             echo "ANDROID_KEY_PASSWORD<<FITNESS_PRO_KEY_SECRET"
-            printf '%s\\n' "$ANDROID_KEY_PASSWORD"
+            printf '%s\n' "$ANDROID_KEY_PASSWORD"
             echo "FITNESS_PRO_KEY_SECRET"
           } >> "$GITHUB_ENV"
           echo "Password secrets normalized for accidental leading/trailing whitespace."
