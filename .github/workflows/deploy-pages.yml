@@ -109,11 +109,15 @@ jobs:
             console.log("PASS: guest can view the dashboard without being forced to register.");
 
             await page.getByText("Food diary", { exact: true }).last().click();
-            await page.getByText("Add food", { exact: true }).waitFor({ timeout: 30000 });
+            await page.getByText("BROWSE BY CATEGORY", { exact: true }).waitFor({ timeout: 30000 });
+            const foodSearch = page.getByPlaceholder("Search saved foods", { exact: true });
+            await foodSearch.waitFor({ timeout: 30000 });
+            await page.getByText("Meat & poultry", { exact: true }).click();
+            await foodSearch.waitFor({ state: "visible", timeout: 10000 });
             if (await page.getByText("Create your free account", { exact: true }).count()) {
               throw new Error("A guest was incorrectly blocked by the account registration modal.");
             }
-            console.log("PASS: guest can open and use the Food Diary without signing in.");
+            console.log("PASS: guest can open Food Diary, browse a food category and access food search without signing in.");
 
             if (errors.length) throw new Error("Browser console errors: " + errors.join(" | "));
           } finally {
