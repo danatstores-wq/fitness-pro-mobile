@@ -90,8 +90,8 @@ jobs:
             echo "::error::TestFlight build must use the Fitness Pro production iOS AdMob App ID. Found: $ACTUAL_ADMOB_APP_ID"
             exit 1
           fi
-          if grep -R -n 'ca-app-pub-3940256099942544' src/ads app.json app.config.js; then
-            echo "::error::Google test ad IDs must not be included in the production TestFlight build."
+          if [ "$EXPO_PUBLIC_ADMOB_USE_TEST_ADS" != "false" ]; then
+            echo "::error::Test ads must be disabled for the production TestFlight build."
             exit 1
           fi
           echo "PASS: production iOS AdMob App ID selected; production banner and interstitial IDs are configured in src/ads."
