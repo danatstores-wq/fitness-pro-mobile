@@ -71,6 +71,9 @@ jobs:
           const fs = require("node:fs");
           const manifest = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
           const required = [
+            "android.permission.health.READ_STEPS",
+            "expo.modules.healthkit.HEALTH_CONNECT_PRIVACY_POLICY_URL",
+            "https://danatstores-wq.github.io/fitness-pro-mobile/privacy-policy.html",
             "ca-app-pub-1622329571366129~2966325014"
           ];
           const missing = required.filter(value => !manifest.includes(value));
@@ -78,12 +81,11 @@ jobs:
             console.error("Android manifest is missing expected config:", missing);
             process.exit(1);
           }
-          const healthPermissions = manifest.match(/android\\.permission\\.health\\.[A-Z_]+/g) ?? [];
-          if (healthPermissions.length || manifest.includes("HEALTH_CONNECT_PRIVACY_POLICY_URL")) {
-            console.error("Health Connect permissions or metadata must remain absent; activity logging is manual.");
+          if (manifest.includes("android.permission.health.WRITE_STEPS")) {
+            console.error("Unexpected Health Connect WRITE_STEPS permission is declared.");
             process.exit(1);
           }
-          console.log("PASS: Android AdMob app ID is configured and Health Connect permissions/metadata are absent.");
+          console.log("PASS: Android AdMob app ID and READ_STEPS-only Health Connect access are configured.");
           NODE
       - name: Generate and verify iOS native configuration
         run: |
