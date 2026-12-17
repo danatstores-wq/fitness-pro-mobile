@@ -146,25 +146,10 @@ jobs:
                       raise SystemExit(result.returncode)
                   return result
 
-          # The Simulator desktop application is not required in CI.
-          # simctl controls CoreSimulator headlessly; do not assume Simulator.app
-          # exists or try to launch a GUI on this runner.
-          print("Checking installed simulator runtimes:", flush=True)
-          runtimes = run(["list", "runtimes", "-j"], 60, retries=2)
-          try:
-              runtime_data = json.loads(runtimes.stdout).get("runtimes", [])
-              ios_runtimes = [r for r in runtime_data
-                              if r.get("identifier", "").startswith("com.apple.CoreSimulator.SimRuntime.iOS-")
-                              and r.get("isAvailable", False)]
-          except (ValueError, AttributeError):
-              ios_runtimes = []
-          if not ios_runtimes:
-              print("::error::No available iOS Simulator runtime is installed.", flush=True)
-              print(runtimes.stdout, flush=True)
-              raise SystemExit(1)
-          for runtime in ios_runtimes:
-              print(f"Available iOS runtime: {runtime.get('name')} "
-                    f"({runtime.get('version')})", flush=True)
+          # The preceding workflow step already discovered this available iPad
+          # and Xcode successfully built for its simulator destination. Avoid
+          # a second, redundant runtime-list request that can stall CoreSimulator.
+          print(f"Using previously validated iPad simulator: {udid}", flush=True)
 
           # Boot the selected iPad directly through CoreSimulator, without a GUI.
           run(["boot", udid], 120, check=False, retries=2)
