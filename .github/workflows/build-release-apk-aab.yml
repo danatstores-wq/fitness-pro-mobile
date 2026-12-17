@@ -63,7 +63,9 @@ jobs:
               raise SystemExit("Keystore decode produced an empty file")
           with open("/tmp/fitness-pro-upload.jks", "wb") as f:
               f.write(data)
+          import hashlib
           print("Keystore file decoded.")
+          print("Decoded keystore SHA-256: " + hashlib.sha256(data).hexdigest())
           PY
 
           # Check the store password independently of the alias.
