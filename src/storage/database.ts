@@ -803,8 +803,12 @@ export async function removeMealPlannerDiaryImports(dates: Date[]): Promise<void
       // New imports carry an exact marker. Older versions did not; remove a
       // legacy row only when its exact match is unique, preserving ambiguous
       // manually entered diary items.
-      await db.runAsync("DELETE FROM meal_items WHERE source_plan_key = ?", row.plan_key);
-      if (Array.isArray(parsed.items)) {
+      const markedItems = await db.getAllAsync<{ id: number }>(
+        "SELECT id FROM meal_items WHERE source_plan_key = ?", row.plan_key
+      );
+      if (markedItems.length) {
+        await db.runAsync("DELETE FROM meal_items WHERE source_plan_key = ?", row.plan_key);
+      } else if (Array.isArray(parsed.items)) {
         for (const item of parsed.items) {
           if (!Array.isArray(item) || item.length !== 3) continue;
           const [foodId, mealType, quantityGrams] = item;
