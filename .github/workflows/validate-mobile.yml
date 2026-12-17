@@ -72,13 +72,15 @@ jobs:
           const manifest = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
           const required = [
             "android.permission.health.READ_STEPS",
-            "expo.modules.healthkit.HEALTH_CONNECT_PRIVACY_POLICY_URL",
-            "https://danatstores-wq.github.io/fitness-pro-mobile/privacy-policy.html",
             "ca-app-pub-1622329571366129~2966325014"
           ];
           const missing = required.filter(value => !manifest.includes(value));
           if (missing.length) {
             console.error("Android manifest is missing expected config:", missing);
+            process.exit(1);
+          }
+          if (manifest.includes("expo.modules.healthkit.HEALTH_CONNECT_PRIVACY_POLICY_URL")) {
+            console.error("Unexpected HealthKit module metadata was added to Android.");
             process.exit(1);
           }
           if (manifest.includes("android.permission.health.WRITE_STEPS")) {
