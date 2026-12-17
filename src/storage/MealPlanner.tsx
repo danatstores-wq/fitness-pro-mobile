@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Language } from "../i18n";
 import { localizeFoodName, localizeNutrientName } from "../i18n-food";
-import { addFoodPlanToDiary, FoodRecord, FoodNutrientDetail, getFoodNutrients, getMealPlannerFoods, getSavedMealPlannerPlan, saveMealPlannerPlan, nutritionForQuantity } from "./database";
+import { addFoodPlanToDiary, addWeeklyFoodPlanToDiary, FoodRecord, FoodNutrientDetail, getFoodNutrients, getMealPlannerFoods, getSavedMealPlannerPlan, saveMealPlannerPlan, nutritionForQuantity } from "./database";
 
 type Meal = "breakfast" | "lunch" | "dinner" | "snacks";
 type PlanItem = { meal: Meal; food: FoodRecord; grams: number };
@@ -65,7 +65,11 @@ export default function MealPlanner({language,targetCalories,targetProtein,targe
    }).catch(error=>{console.warn("Could not calculate plan micronutrients",error);if(live)setPlanMicros([]);});
   return()=>{live=false;};
  },[plan]);
- const generate=()=>{
+ const generate=async()=>{
+  if(busy)return;
+  setBusy(true);
+  await new Promise<void>(resolve=>setTimeout(resolve,0));
+  try{
   // Meal-specific food roles prevent unsuitable combinations (for example, chicken at breakfast).
   const meat=/beef|pork|chicken|turkey|lamb|meat|fish|salmon|tuna|shrimp|prawn|sausage|bacon|ham|seafood/i;
   const poultryFish=/chicken|turkey|beef|pork|lamb|fish|salmon|tuna|shrimp|prawn|seafood|sausage|bacon|ham/i;
@@ -132,6 +136,7 @@ export default function MealPlanner({language,targetCalories,targetProtein,targe
   setAddedToday(false);setAddedWeek(false);setPlan(built);
   saveMealPlannerPlan(JSON.stringify(built.map(day=>({date:day.date.toISOString(),items:day.items}))))
    .catch(error=>console.warn("Could not save weekly meal plan",error));
+  }finally{setBusy(false);}
  };
  const today=plan[0];
  const sum=(key:"calories"|"protein_g"|"carbs_g"|"fat_g"|"fiber_g")=>today?.items.reduce((total,item)=>total+(nutritionForQuantity(item.food,item.grams)[key]??0),0)??0;
@@ -152,7 +157,7 @@ export default function MealPlanner({language,targetCalories,targetProtein,targe
    setBusy(true);
    const inserted = await addFoodPlanToDiary(today.items.map(item=>({foodId:item.food.id,mealType:item.meal,quantityGrams:item.grams})),new Date(today.date));
    setAddedToday(true);
-   Alert.alert(inserted ? w.added : w.alreadyAdded);
+   Alert.alert(inserted ? (ar?"تم":fr?"Terminé":"Added") : (ar?"تنبيه":fr?"Information":"Plan already exists"), inserted ? w.added : w.alreadyAdded);
    onAdded?.();
   }catch(e){Alert.alert(w.error,String(e));}
   finally{setBusy(false);}
@@ -161,14 +166,17 @@ export default function MealPlanner({language,targetCalories,targetProtein,targe
   if(plan.length!==7||busy||addedWeek)return;
   try{
    setBusy(true);
-   let insertedDays = 0;
-   for(const day of plan){
-    const inserted = await addFoodPlanToDiary(day.items.map(item=>({foodId:item.food.id,mealType:item.meal,quantityGrams:item.grams})),new Date(day.date));
-    if(inserted) insertedDays++;
-   }
-   setAddedToday(true);
+   const insertedDays=await addWeeklyFoodPlanToDiary(plan.map(day=>({
+    date:new Date(day.date),
+    items:day.items.map(item=>({foodId:item.food.id,mealType:item.meal,quantityGrams:item.grams}))
+   })));
+   setAddedToday(insertedDays>0);
    setAddedWeek(true);
-   Alert.alert(insertedDays===0 ? w.alreadyAdded : w.weekAdded);
+   if(insertedDays===0){
+    Alert.alert(ar?"تنبيه":fr?"Information":"Plan already exists",w.alreadyAdded);
+   }else{
+    Alert.alert(ar?"تم":fr?"Terminé":"Weekly plan",insertedDays===7?w.weekAdded:w.alreadyAdded);
+   }
    onAdded?.();
   }catch(e){Alert.alert(w.error,String(e));}
   finally{setBusy(false);}
@@ -176,7 +184,7 @@ export default function MealPlanner({language,targetCalories,targetProtein,targe
  return <ScrollView contentContainerStyle={styles.wrap}>
   <View style={styles.card}><Text style={styles.title}>{w.title}</Text><Text style={styles.muted}>{w.subtitle}</Text><Text style={styles.gold}>{Math.round(targetCalories)} kcal / day</Text>
    <View style={styles.row}>{(["all","vegetarian","high"] as const).map(p=><Pressable key={p} onPress={()=>setPreference(p)} style={[styles.chip,preference===p&&styles.active]}><Text style={[{color:"#08264A",fontSize:12,fontWeight:"800"},preference===p&&{color:"#FFFFFF"}]}>{p==="all"?w.all:p==="vegetarian"?w.veg:w.high}</Text></Pressable>)}</View>
-   <Pressable style={styles.button} onPress={generate}><Text style={styles.buttonText}>{w.generate}</Text></Pressable>
+   <Pressable disabled={busy} style={[styles.button,busy&&{opacity:.65}]} onPress={generate}><Text style={styles.buttonText}>{busy?w.loading:w.generate}</Text></Pressable>
   </View>
   {plan.length>0&&today&&<><View style={styles.card}><Text style={styles.title}>{w.today} · {fmtDate(today.date)}</Text>
    {today.items.map((item,i)=><View key={i} style={styles.line}><View style={styles.row}><Text style={styles.gold}>{mealName(item.meal)}</Text><Text style={styles.muted}>{item.grams} g</Text></View><Text style={styles.food}>{localizeFoodName(item.food.name,language)}</Text><Text style={styles.muted}>{Math.round(nutritionForQuantity(item.food,item.grams).calories??0)} kcal</Text></View>)}
