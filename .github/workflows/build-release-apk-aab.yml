@@ -55,10 +55,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import base64, os, re
+          import base64, os
           lines = os.environ["ANDROID_KEYSTORE_BASE64"].splitlines()
           payload = "".join(line.strip() for line in lines if not line.strip().startswith("-----"))
-          payload = re.sub(r"\\s+", "", payload)
           data = base64.b64decode(payload, validate=True)
           if not data:
               raise SystemExit("Keystore decode produced an empty file")
@@ -66,10 +65,33 @@ jobs:
               f.write(data)
           print("Keystore file decoded.")
           PY
-          keytool -list -keystore /tmp/fitness-pro-upload.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+
+          # Check the store password independently of the alias.
+          if ! keytool -list -keystore /tmp/fitness-pro-upload.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" >/tmp/keystore-list.txt 2>/tmp/keystore-error.txt; then
+            echo "::error::GitHub's decoded keystore cannot be opened with ANDROID_KEYSTORE_PASSWORD. The keystore file or store-password secret does not match the valid local keystore."
+            exit 1
+          fi
+          echo "Keystore store password validated."
+
+          # Check the alias separately, without exposing any password.
+          if ! grep -Fq "fitnesspro" /tmp/keystore-list.txt && ! grep -Fq "$ANDROID_KEY_ALIAS" /tmp/keystore-list.txt; then
+            echo "::error::The configured ANDROID_KEY_ALIAS was not found in the decoded keystore. Set it to the alias shown by the local keytool listing (expected: fitnesspro)."
+            echo "Aliases found in decoded keystore:"
+            awk -F, '/, / {print $1}' /tmp/keystore-list.txt
+            exit 1
+          fi
+          if ! keytool -list -keystore /tmp/fitness-pro-upload.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::The configured ANDROID_KEY_ALIAS does not match an entry in the decoded keystore. Expected alias: fitnesspro."
+            exit 1
+          fi
+          echo "Keystore alias validated."
+
           printf 'preflight signing check\n' > /tmp/signing-check.txt
           jar --create --file /tmp/signing-check.jar -C /tmp signing-check.txt
-          jarsigner -keystore /tmp/fitness-pro-upload.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" -signedjar /tmp/signing-check-signed.jar /tmp/signing-check.jar "$ANDROID_KEY_ALIAS" >/dev/null
+          if ! jarsigner -keystore /tmp/fitness-pro-upload.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" -signedjar /tmp/signing-check-signed.jar /tmp/signing-check.jar "$ANDROID_KEY_ALIAS" >/tmp/jarsigner-output.txt 2>&1; then
+            echo "::error::The keystore and alias are valid, but ANDROID_KEY_PASSWORD could not unlock the signing key. The user confirmed it should be the same as the store password."
+            exit 1
+          fi
           echo "Upload keystore, alias, store password, and key password all validated."
 
       - name: Install dependencies
