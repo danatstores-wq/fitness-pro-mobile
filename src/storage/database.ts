@@ -769,7 +769,7 @@ export async function addWeeklyFoodPlanToDiary(
       const normalizedItems = dayPlan.items
         .map(item => [item.foodId, item.mealType, item.quantityGrams] as const)
         .sort((a, b) => a[1].localeCompare(b[1]) || a[0] - b[0] || a[2] - b[2]);
-      const planKey = JSON.stringify({ day, items: normalizedizedItems });
+      const planKey = JSON.stringify({ day, items: normalizedItems });
       await db.runAsync(
         "INSERT INTO meal_plan_diary_imports (plan_key, imported_at) VALUES (?, ?)",
         planKey, new Date().toISOString()
