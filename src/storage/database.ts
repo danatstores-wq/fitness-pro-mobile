@@ -178,7 +178,8 @@ async function database() {
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           meal_id INTEGER NOT NULL REFERENCES meals(id) ON DELETE CASCADE,
           food_id INTEGER NOT NULL REFERENCES foods(id),
-          quantity_g REAL NOT NULL CHECK (quantity_g > 0)
+          quantity_g REAL NOT NULL CHECK (quantity_g > 0),
+          source_plan_key TEXT
         );
         CREATE TABLE IF NOT EXISTS custom_meals (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -272,6 +273,10 @@ async function database() {
       const foodColumns = await db.getAllAsync<{ name: string }>("PRAGMA table_info(foods)");
       const existingColumns = new Set(foodColumns.map(column => column.name));
       if (!existingColumns.has("category_id")) await db.execAsync("ALTER TABLE foods ADD COLUMN category_id INTEGER REFERENCES food_categories(id)");
+      const mealItemColumns = await db.getAllAsync<{ name: string }>("PRAGMA table_info(meal_items)");
+      if (!mealItemColumns.some(column => column.name === "source_plan_key")) {
+        await db.execAsync("ALTER TABLE meal_items ADD COLUMN source_plan_key TEXT");
+      }
       const measurementColumns = await db.getAllAsync<{ name: string }>("PRAGMA table_info(measurements)");
       const measurementNames = new Set(measurementColumns.map(column => column.name));
       if (!measurementNames.has("measurement_type")) await db.execAsync("ALTER TABLE measurements ADD COLUMN measurement_type TEXT NOT NULL DEFAULT 'weight'");
@@ -686,8 +691,8 @@ export async function addFoodPlanToDiary(
       const food = await db.getFirstAsync<{ id: number }>("SELECT id FROM foods WHERE id = ?", item.foodId);
       if (!food) throw new Error("A food in this plan is no longer available. Generate the plan again.");
       await db.runAsync(
-        "INSERT INTO meal_items (meal_id, food_id, quantity_g) VALUES (?, ?, ?)",
-        mealId, item.foodId, item.quantityGrams
+        "INSERT INTO meal_items (meal_id, food_id, quantity_g, source_plan_key) VALUES (?, ?, ?, ?)",
+        mealId, item.foodId, item.quantityGrams, planKey
       );
     }
     await db.runAsync(
@@ -745,6 +750,10 @@ export async function addWeeklyFoodPlanToDiary(
       if (existingDays.has(day)) continue;
 
       const timestamp = dayPlan.date.toISOString();
+      const normalizedItems = dayPlan.items
+        .map(item => [item.foodId, item.mealType, item.quantityGrams] as const)
+        .sort((a, b) => a[1].localeCompare(b[1]) || a[0] - b[0] || a[2] - b[2]);
+      const planKey = JSON.stringify({ day, items: normalizedItems });
       const existingMeals = await db.getAllAsync<{ id: number; meal_type: string }>(
         "SELECT id, meal_type FROM meals WHERE eaten_at LIKE ?",
         `${day}%`
@@ -761,15 +770,11 @@ export async function addWeeklyFoodPlanToDiary(
           mealIds.set(item.mealType, mealId);
         }
         await db.runAsync(
-          "INSERT INTO meal_items (meal_id, food_id, quantity_g) VALUES (?, ?, ?)",
-          mealId, item.foodId, item.quantityGrams
+          "INSERT INTO meal_items (meal_id, food_id, quantity_g, source_plan_key) VALUES (?, ?, ?, ?)",
+          mealId, item.foodId, item.quantityGrams, planKey
         );
       }
 
-      const normalizedItems = dayPlan.items
-        .map(item => [item.foodId, item.mealType, item.quantityGrams] as const)
-        .sort((a, b) => a[1].localeCompare(b[1]) || a[0] - b[0] || a[2] - b[2]);
-      const planKey = JSON.stringify({ day, items: normalizedItems });
       await db.runAsync(
         "INSERT INTO meal_plan_diary_imports (plan_key, imported_at) VALUES (?, ?)",
         planKey, new Date().toISOString()
@@ -781,6 +786,42 @@ export async function addWeeklyFoodPlanToDiary(
   return insertedDays;
 }
 
+
+export async function removeMealPlannerDiaryImports(dates: Date[]): Promise<void> {
+  const days = [...new Set(dates.map(date => date.toISOString().slice(0, 10)))];
+  if (!days.length) return;
+  const db = await database();
+  await db.withTransactionAsync(async () => {
+    const imports = await db.getAllAsync<{ plan_key: string }>(
+      "SELECT plan_key FROM meal_plan_diary_imports"
+    );
+    for (const row of imports) {
+      let parsed: { day?: string; items?: [number, string, number][] };
+      try { parsed = JSON.parse(row.plan_key); } catch { continue; }
+      if (!parsed.day || !days.includes(parsed.day)) continue;
+
+      // New imports carry an exact marker. Older versions did not; remove a
+      // legacy row only when its exact match is unique, preserving ambiguous
+      // manually entered diary items.
+      await db.runAsync("DELETE FROM meal_items WHERE source_plan_key = ?", row.plan_key);
+      if (Array.isArray(parsed.items)) {
+        for (const item of parsed.items) {
+          if (!Array.isArray(item) || item.length !== 3) continue;
+          const [foodId, mealType, quantityGrams] = item;
+          const matches = await db.getAllAsync<{ id: number }>(
+            "SELECT mi.id FROM meal_items mi JOIN meals m ON m.id = mi.meal_id WHERE m.eaten_at LIKE ? AND m.meal_type = ? AND mi.food_id = ? AND mi.quantity_g = ? ORDER BY mi.id DESC",
+            parsed.day + "%", mealType, foodId, quantityGrams
+          );
+          if (matches.length === 1) {
+            await db.runAsync("DELETE FROM meal_items WHERE id = ?", matches[0].id);
+          }
+        }
+      }
+      await db.runAsync("DELETE FROM meal_plan_diary_imports WHERE plan_key = ?", row.plan_key);
+    }
+    await db.runAsync("DELETE FROM meals WHERE NOT EXISTS (SELECT 1 FROM meal_items WHERE meal_items.meal_id = meals.id)");
+  });
+}
 
 export type CustomMealSummary = { id: number; name: string; ingredient_count: number };
 export type CustomMealItem = { food_id: number; name: string; quantity_g: number; calories: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null };
