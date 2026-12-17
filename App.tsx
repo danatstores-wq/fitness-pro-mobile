@@ -958,7 +958,6 @@ function ActivityTracker({language,weightKg,heightCm,stepsEnabled,setStepsEnable
    ):(
     <View style={{marginTop:12}}>
      <GoldButton title={stepsLoading?(ar?"جارٍ الاتصال…":fr?"Connexion…":"Connecting…"):(ar?"ربط الصحة وقراءة الخطوات":fr?"Connecter Santé et lire les pas":"Connect Health & Read Steps")} onPress={()=>void connectSteps()}/>
-     {Platform.OS==="web"&&<Text style={[styles.muted,{marginTop:8}]}>{ar?"يتطلب ذلك إصدار التطبيق المثبّت؛ لا يستطيع Safari الوصول إلى Health Connect مباشرة.":fr?"La version installée est nécessaire ; Safari ne peut pas accéder directement à Health Connect.":"The installed app is required; Safari cannot access Health Connect directly."}</Text>}
     </View>
    )}
    {!!stepsMessage&&<Text style={{color:"#9A5A00",fontSize:12,marginTop:10}}>{stepsMessage}</Text>}
