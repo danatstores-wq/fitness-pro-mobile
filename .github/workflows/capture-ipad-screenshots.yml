@@ -138,8 +138,11 @@ jobs:
                           continue
                       print("::error::CoreSimulator did not respond to simctl.", flush=True)
                       raise SystemExit(1)
-                  if check and result.returncode != 0:
+                  if result.stdout.strip():
                       print(result.stdout, flush=True)
+                  print(f"simctl exit code: {result.returncode}", flush=True)
+                  if check and result.returncode != 0:
+                      print(f"::error::simctl command failed: {' '.join(cmd)}", flush=True)
                       raise SystemExit(result.returncode)
                   return result
 
@@ -238,17 +241,6 @@ jobs:
               print(f"::error::Expected 2064x2752 for the 13-inch iPad screenshot, got {values}.")
               raise SystemExit(1)
           PY
-
-      - name: Upload simulator diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Fitness-Pro-iPad-Simulator-Diagnostics
-          path: |
-            ${{ runner.temp }}/FitnessPro-iPad-Screenshots/
-            ${{ runner.temp }}/FitnessPro-iPad-DerivedData/Logs/
-          if-no-files-found: ignore
-          retention-days: 7
 
       - name: Upload iPad screenshot artifact
         uses: actions/upload-artifact@v4
