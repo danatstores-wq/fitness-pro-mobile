@@ -903,7 +903,7 @@ function ActivityTracker({language,weightKg,heightCm,stepsEnabled,setStepsEnable
   setStepsLoading(true);setStepsMessage("");
   try{
    const result=await requestAndReadTodaySteps();
-   if(!result.available){setStepsMessage(ar?"افتح التطبيق المثبّت لاستخدام Health Connect أو Health Connect.":fr?"Ouvrez l’application installée pour utiliser Health Connect ou Health Connect.":"Open the installed app to use Health Connect or Health Connect.");}
+   if(!result.available){setStepsMessage(ar?"افتح التطبيق المثبّت لاستخدام Health Connect أو Health Connect.":fr?"Ouvrez l’application installée pour utiliser Health Connect ou Health Connect.":"Open the installed app to use Health Connect.");}
    else{setStepsEnabled(true);setSteps(result.steps);}
    }catch(error){
     const detail=error instanceof Error?error.message:String(error);
@@ -940,7 +940,7 @@ function ActivityTracker({language,weightKg,heightCm,stepsEnabled,setStepsEnable
   {Platform.OS === "android" && (
   <Card>
    <Text style={styles.cardTitle}>{ar?"الخطوات اليومية التلقائية":fr?"PAS QUOTIDIENS AUTOMATIQUES":"AUTOMATIC DAILY STEPS"}</Text>
-   <Text style={styles.muted}>{ar?"اقرأ إجمالي خطوات اليوم من Health Connect أو Health Connect. يُحسب تقدير السعرات محلياً باستخدام الخطوات والطول والوزن، ولا تُرسل بيانات الصحة أو التقديرات إلى Firebase أو AdMob أو شركاء الإعلانات.":fr?"Lisez le total des pas du jour depuis Health Connect ou Health Connect. Les calories sont estimées localement à partir des pas, de la taille et du poids ; les données de santé et estimations ne sont envoyées ni à Firebase, ni à AdMob, ni à des partenaires publicitaires.":"Read today's step total from Health Connect or Health Connect. Calories are estimated locally from steps, height and weight; health data and estimates are not sent to Firebase, AdMob or advertising partners."}</Text>
+   <Text style={styles.muted}>{ar?"اقرأ إجمالي خطوات اليوم من Health Connect أو Health Connect. يُحسب تقدير السعرات محلياً باستخدام الخطوات والطول والوزن، ولا تُرسل بيانات الصحة أو التقديرات إلى Firebase أو AdMob أو شركاء الإعلانات.":fr?"Lisez le total des pas du jour depuis Health Connect ou Health Connect. Les calories sont estimées localement à partir des pas, de la taille et du poids ; les données de santé et estimations ne sont envoyées ni à Firebase, ni à AdMob, ni à des partenaires publicitaires.":"Read today's step total from Health Connect. Calories are estimated locally from steps, height and weight; health data and estimates are not sent to Firebase, AdMob or advertising partners."}</Text>
    {stepsEnabled?(
     <View style={{backgroundColor:"#EAF4FF",borderRadius:14,padding:16,marginTop:12}}>
      <Text style={{color:"#23466C",fontSize:13,fontWeight:"800"}}>{ar?"خطوات اليوم":fr?"PAS AUJOURD’HUI":"STEPS TODAY"}</Text>
