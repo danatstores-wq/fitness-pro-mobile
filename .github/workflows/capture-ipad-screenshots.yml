@@ -84,7 +84,7 @@ jobs:
       - name: Build Fitness Pro for iPad simulator
         run: |
           set -euo pipefail
-          xcodebuild \
+          xcodebuild -quiet \
             -workspace "${{ steps.xcode.outputs.workspace }}" \
             -scheme "${{ steps.xcode.outputs.scheme }}" \
             -configuration Release \
