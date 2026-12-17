@@ -143,25 +143,28 @@ jobs:
                       raise SystemExit(result.returncode)
                   return result
 
-          # Resolve Simulator from the active Xcode installation. Do not rely
-          # on Launch Services knowing the application name "Simulator".
-          developer_dir = subprocess.run(["xcode-select", "-p"], check=True,
-                                         text=True, stdout=subprocess.PIPE).stdout.strip()
-          simulator_app = os.path.join(developer_dir, "Applications", "Simulator.app")
-          if not os.path.isdir(simulator_app):
-              print(f"::error::Simulator.app was not found at {simulator_app}", flush=True)
+          # The Simulator desktop application is not required in CI.
+          # simctl controls CoreSimulator headlessly; do not assume Simulator.app
+          # exists or try to launch a GUI on this runner.
+          print("Checking installed simulator runtimes:", flush=True)
+          runtimes = run(["list", "runtimes", "-j"], 60, retries=2)
+          try:
+              runtime_data = json.loads(runtimes.stdout).get("runtimes", [])
+              ios_runtimes = [r for r in runtime_data
+                              if r.get("identifier", "").startswith("com.apple.CoreSimulator.SimRuntime.iOS-")
+                              and r.get("isAvailable", False)]
+          except (ValueError, AttributeError):
+              ios_runtimes = []
+          if not ios_runtimes:
+              print("::error::No available iOS Simulator runtime is installed.", flush=True)
+              print(runtimes.stdout, flush=True)
               raise SystemExit(1)
-          print(f"Launching Simulator from: {simulator_app}", flush=True)
-          opened = subprocess.run(["open", simulator_app, "--args",
-                                   "-CurrentDeviceUDID", udid],
-                                  timeout=45, check=False, text=True,
-                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-          if opened.returncode != 0:
-              print(f"::warning::Simulator UI launch returned {opened.returncode}: "
-                    f"{opened.stdout}", flush=True)
+          for runtime in ios_runtimes:
+              print(f"Available iOS runtime: {runtime.get('name')} "
+                    f"({runtime.get('version')})", flush=True)
 
-          # Boot after the Simulator app is opened so CoreSimulator is initialized.
-          run(["boot", udid], 90, check=False, retries=1)
+          # Boot the selected iPad directly through CoreSimulator, without a GUI.
+          run(["boot", udid], 120, check=False, retries=2)
 
           # CoreSimulator can be slow to initialize on hosted runners. Retry
           # transient simctl list timeouts rather than aborting on the first one.
