@@ -99,7 +99,10 @@ jobs:
           echo "Project: $PROJECT_FILE"
           grep -E "NSHealthShareUsageDescription|NSCameraUsageDescription|GADApplicationIdentifier|NSUserTrackingUsageDescription" "$INFO_PLIST" || true
           grep -E "IPHONEOS_DEPLOYMENT_TARGET" "$PROJECT_FILE" | head -n 3 || true
-          grep -q "NSHealthShareUsageDescription" "$INFO_PLIST"
+          if grep -q "NSHealthShareUsageDescription" "$INFO_PLIST"; then
+            echo "::error::HealthKit must remain removed from iOS."
+            exit 1
+          fi
           grep -q "NSCameraUsageDescription" "$INFO_PLIST"
           grep -q "GADApplicationIdentifier" "$INFO_PLIST"
           grep -q "NSUserTrackingUsageDescription" "$INFO_PLIST"
