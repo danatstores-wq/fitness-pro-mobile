@@ -65,6 +65,9 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Align Expo packages with the installed SDK
+        run: npx expo install --fix
+
       - name: Verify source and dependency health
         run: |
           npm run typecheck
