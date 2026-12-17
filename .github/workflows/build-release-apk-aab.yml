@@ -68,9 +68,16 @@ jobs:
           print("Decoded keystore SHA-256: " + hashlib.sha256(data).hexdigest())
           PY
 
-          # Check the store password independently of the alias.
-          if ! keytool -list -keystore /tmp/fitness-pro-upload.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" >/tmp/keystore-list.txt 2>/tmp/keystore-error.txt; then
-            echo "::error::GitHub's decoded keystore cannot be opened with ANDROID_KEYSTORE_PASSWORD. The keystore file or store-password secret does not match the valid local keystore."
+          # Diagnose the keystore format and secret formatting without exposing the secret.
+          python3 - <<'PY'
+          import os
+          p = os.environ["ANDROID_KEYSTORE_PASSWORD"]
+          print("Store-password character count:", len(p))
+          print("Store-password has leading/trailing whitespace:", p != p.strip())
+          PY
+          if ! keytool -list -storetype JKS -keystore /tmp/fitness-pro-upload.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" >/tmp/keystore-list.txt 2>/tmp/keystore-error.txt; then
+            echo "::error::JKS-format password validation failed. Safe keytool diagnostic:"
+            sed -E 's/.*(password was incorrect|tampered with|Unrecognized keystore format|Keystore was tampered with).*/\1/I' /tmp/keystore-error.txt | head -3
             exit 1
           fi
           echo "Keystore store password validated."
