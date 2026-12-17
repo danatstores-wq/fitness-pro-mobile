@@ -76,8 +76,10 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re
+
           gradle_file = Path("android/app/build.gradle")
           source = gradle_file.read_text()
+
           config = """
               signingConfigs.create("release") {
                   storeFile file("fitness-pro-upload.jks")
@@ -86,21 +88,56 @@ jobs:
                   keyPassword System.getenv("ANDROID_KEY_PASSWORD")
               }
           """
+
           if 'signingConfigs.create("release")' not in source:
-              match = re.search(r"(?m)^(\s*)buildTypes\s*\{", source)
-              if not match:
+              build_types = re.search(r"(?m)^\\s*buildTypes\\s*\\{", source)
+              if not build_types:
                   raise SystemExit("Unable to find buildTypes in generated Gradle file")
-              source = source[:match.start()] + config + "\n" + source[match.start():]
-          source, count = re.subn(
-              r"(?m)^(\s*)signingConfig\s+signingConfigs\.debug\s*$",
-              r'\1signingConfig signingConfigs.getByName("release")',
-              source,
-              count=1,
+              source = source[:build_types.start()] + config + "\\n" + source[build_types.start():]
+
+          def block_end(text, opening_brace):
+              depth = 0
+              for index in range(opening_brace, len(text)):
+                  if text[index] == "{":
+                      depth += 1
+                  elif text[index] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          return index
+              raise SystemExit("Unbalanced Gradle braces")
+
+          build_match = re.search(r"(?m)^\\s*buildTypes\\s*\\{", source)
+          if not build_match:
+              raise SystemExit("Unable to find buildTypes block")
+          build_open = source.find("{", build_match.start())
+          build_close = block_end(source, build_open)
+          build_block = source[build_open + 1:build_close]
+
+          release_match = re.search(r"(?m)^\\s*release\\s*\\{", build_block)
+          if not release_match:
+              raise SystemExit("Unable to find release build type")
+          release_open = build_block.find("{", release_match.start())
+          release_close = block_end(build_block, release_open)
+          release_block = build_block[release_open + 1:release_close]
+
+          signing_line = 'signingConfig signingConfigs.getByName("release")'
+          release_block, count = re.subn(
+              r"(?m)^([ \\t]*)signingConfig\\s+[^\\n]+$",
+              lambda match: match.group(1) + signing_line,
+              release_block,
           )
-          if count != 1:
-              raise SystemExit("Could not switch release signing config to permanent upload key")
+          if count == 0:
+              release_indent = re.search(r"(?m)^(\\s*)release\\s*\\{", build_block).group(1) + "    "
+              release_block = "\\n" + release_indent + signing_line + release_block
+
+          build_block = (
+              build_block[:release_open + 1]
+              + release_block
+              + build_block[release_close:]
+          )
+          source = source[:build_open + 1] + build_block + source[build_close:]
           gradle_file.write_text(source)
-          print("Release signing configured.")
+          print("Only the release build type is configured to use the permanent upload key.")
           PY
 
       - name: Build signed release APK
@@ -110,6 +147,21 @@ jobs:
       - name: Build signed release AAB
         working-directory: android
         run: ./gradlew bundleRelease --no-daemon
+
+
+      - name: Verify AAB is signed with the configured upload key
+        run: |
+          set -euo pipefail
+          AAB="android/app/build/outputs/bundle/release/app-release.aab"
+          EXPECTED="$(keytool -list -v -keystore android/app/fitness-pro-upload.jks -alias "$ANDROID_KEY_ALIAS" -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" | awk -F': ' '/SHA256:/{print $2; exit}')"
+          ACTUAL="$(keytool -printcert -jarfile "$AAB" | awk -F': ' '/SHA256:/{print $2; exit}')"
+          if [ -z "$EXPECTED" ] || [ -z "$ACTUAL" ] || [ "$EXPECTED" != "$ACTUAL" ]; then
+            echo "::error::AAB signer does not match the configured upload-key certificate."
+            echo "Expected SHA-256: ${EXPECTED:-not found}"
+            echo "Actual SHA-256: ${ACTUAL:-not found}"
+            exit 1
+          fi
+          echo "Verified: AAB is signed with the configured upload-key certificate."
 
       - name: Verify APK and AAB files
         run: |
