@@ -1,39 +1,39 @@
-import * as HealthKit from "@appeeky/expo-healthkit";
+import * as HealthPlatform from "@appeeky/expo-healthkit";
 
 export type StepReadResult =
   | { available: false; steps: null }
   | { available: true; steps: number };
 
 export function isStepCountAvailable(): boolean {
-  return HealthKit.isAvailable();
+  return HealthPlatform.isAvailable();
 }
 
 export async function requestAndReadTodaySteps(): Promise<StepReadResult> {
-  if (!HealthKit.isAvailable()) return { available: false, steps: null };
+  if (!HealthPlatform.isAvailable()) return { available: false, steps: null };
   try {
-    await HealthKit.requestAuthorization({ toRead: [HealthKit.QuantityType.stepCount] });
+    await HealthPlatform.requestAuthorization({ toRead: [HealthPlatform.QuantityType.stepCount] });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(`HealthKit authorization request failed: ${detail}`);
+    throw new Error(`Health Connect authorization request failed: ${detail}`);
   }
   try {
     return await readTodaySteps();
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(`HealthKit step-count query failed: ${detail}`);
+    throw new Error(`Health Connect step-count query failed: ${detail}`);
   }
 }
 
 export async function readTodaySteps(): Promise<StepReadResult> {
-  if (!HealthKit.isAvailable()) return { available: false, steps: null };
+  if (!HealthPlatform.isAvailable()) return { available: false, steps: null };
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const result = await HealthKit.queryStatistics({
-    type: HealthKit.QuantityType.stepCount,
-    unit: HealthKit.Unit.count,
+  const result = await HealthPlatform.queryStatistics({
+    type: HealthPlatform.QuantityType.stepCount,
+    unit: HealthPlatform.Unit.count,
     from: start,
     to: now,
-    options: HealthKit.StatisticsOption.cumulativeSum,
+    options: HealthPlatform.StatisticsOption.cumulativeSum,
   });
   return { available: true, steps: Math.max(0, Math.round(result.sum ?? 0)) };
 }
