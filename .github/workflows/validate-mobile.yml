@@ -71,9 +71,6 @@ jobs:
           const fs = require("node:fs");
           const manifest = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
           const required = [
-            "android.permission.health.READ_STEPS",
-            "expo.modules.healthkit.HEALTH_CONNECT_PRIVACY_POLICY_URL",
-            "https://danatstores-wq.github.io/fitness-pro-mobile/privacy-policy.html",
             "ca-app-pub-1622329571366129~2966325014"
           ];
           const missing = required.filter(value => !manifest.includes(value));
@@ -81,11 +78,12 @@ jobs:
             console.error("Android manifest is missing expected config:", missing);
             process.exit(1);
           }
-          if (manifest.includes("android.permission.health.WRITE_STEPS")) {
-            console.error("Unexpected Health Connect WRITE_STEPS permission is declared.");
+          const healthPermissions = manifest.match(/android\\.permission\\.health\\.[A-Z_]+/g) ?? [];
+          if (healthPermissions.length || manifest.includes("HEALTH_CONNECT_PRIVACY_POLICY_URL")) {
+            console.error("Health Connect permissions or metadata must remain absent; activity logging is manual.");
             process.exit(1);
           }
-          console.log("PASS: Android AdMob app ID, READ_STEPS-only permission and Health Connect privacy URL are configured.");
+          console.log("PASS: Android AdMob app ID is configured and Health Connect permissions/metadata are absent.");
           NODE
       - name: Generate and verify iOS native configuration
         run: |
@@ -93,12 +91,11 @@ jobs:
           INFO_PLIST="$(find ios -type f -name Info.plist -not -path '*/Pods/*' | head -n 1)"
           ENTITLEMENTS="$(find ios -type f -name '*.entitlements' | head -n 1)"
           PROJECT_FILE="$(find ios -type f -name project.pbxproj | head -n 1)"
-          test -n "$INFO_PLIST" && test -n "$ENTITLEMENTS" && test -n "$PROJECT_FILE"
+          test -n "$INFO_PLIST" && test -n "$PROJECT_FILE"
           echo "Info.plist: $INFO_PLIST"
           echo "Entitlements: $ENTITLEMENTS"
           echo "Project: $PROJECT_FILE"
           grep -E "NSHealthShareUsageDescription|NSCameraUsageDescription|GADApplicationIdentifier|NSUserTrackingUsageDescription" "$INFO_PLIST" || true
-          grep -E "com.apple.developer.healthkit" "$ENTITLEMENTS" || true
           grep -E "IPHONEOS_DEPLOYMENT_TARGET" "$PROJECT_FILE" | head -n 3 || true
           grep -q "NSHealthShareUsageDescription" "$INFO_PLIST"
           grep -q "NSCameraUsageDescription" "$INFO_PLIST"
@@ -112,31 +109,22 @@ jobs:
               raise SystemExit("Expected ITSAppUsesNonExemptEncryption=false for exempt system-provided HTTPS/TLS only.")
           print("PASS: App Store export-compliance flag declares no non-exempt encryption.")
           PY
-          grep -q "com.apple.developer.healthkit" "$ENTITLEMENTS"
           python3 - "$INFO_PLIST" "$ENTITLEMENTS" <<'PY'
-          import plistlib, sys
+          import os, plistlib, sys
           with open(sys.argv[1], "rb") as file:
               info = plistlib.load(file)
-          with open(sys.argv[2], "rb") as file:
-              entitlements = plistlib.load(file)
-          if entitlements.get("com.apple.developer.healthkit") is not True:
-              raise SystemExit("HealthKit entitlement must be enabled for read-only step access.")
-          if "com.apple.developer.healthkit.background-delivery" in entitlements:
-              raise SystemExit("Background HealthKit delivery is not used and must remain disabled.")
-          if "com.apple.developer.healthkit.access" in entitlements:
-              raise SystemExit("Clinical Health Records access is not used and must remain disabled.")
-          required = info.get("UIRequiredDeviceCapabilities", [])
-          if isinstance(required, dict):
-              healthkit_required = required.get("healthkit") is True
+          if os.path.exists(sys.argv[2]):
+              with open(sys.argv[2], "rb") as file:
+                  entitlements = plistlib.load(file)
           else:
-              healthkit_required = "healthkit" in required
-          if healthkit_required:
-              raise SystemExit("HealthKit must not be a required device capability; iPad support is enabled and step counting is optional.")
-          if not info.get("NSHealthShareUsageDescription"):
-              raise SystemExit("Missing HealthKit read purpose string.")
-          if "NSHealthUpdateUsageDescription" in info:
-              raise SystemExit("The app must not request HealthKit write access.")
-          print("PASS: HealthKit read-only entitlement is enabled without restricting iPad installation or requesting background/clinical/write access.")
+              entitlements = {}
+          if "com.apple.developer.healthkit" in entitlements:
+              raise SystemExit("HealthKit entitlement must remain disabled.")
+          if "NSHealthShareUsageDescription" in info or "NSHealthUpdateUsageDescription" in info:
+              raise SystemExit("HealthKit usage descriptions must remain absent.")
+          if "com.apple.developer.healthkit" in str(entitlements):
+              raise SystemExit("Unexpected HealthKit entitlement.")
+          print("PASS: HealthKit is removed; manual activity logging remains independent of Apple Health.")
           PY
           grep -q "IPHONEOS_DEPLOYMENT_TARGET = 16.4" "$PROJECT_FILE"
           if grep -q "NSHealthUpdateUsageDescription" "$INFO_PLIST"; then
@@ -151,7 +139,7 @@ jobs:
             echo "::error::The app should use the private system photo picker without broad library access."
             exit 1
           fi
-          echo "PASS: iOS AdMob IDs, tracking disclosure, HealthKit read-only entitlement and iOS 16.4 minimum are configured."
+          echo "PASS: iOS AdMob IDs, tracking disclosure, no HealthKit integration and iOS 16.4 minimum are configured."
       - name: Verify iOS privacy manifest
         run: |
           PRIVACY_MANIFEST="$(find ios -type f -name PrivacyInfo.xcprivacy -not -path '*/Pods/*' | head -n 1)"
