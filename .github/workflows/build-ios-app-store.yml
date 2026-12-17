@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 120
     env:
       EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
-      EXPO_PUBLIC_ADMOB_USE_TEST_ADS: "true"
+      EXPO_PUBLIC_ADMOB_USE_TEST_ADS: "false"
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
       APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
@@ -63,7 +63,9 @@ jobs:
           done
 
       - name: Install JavaScript dependencies
-        run: npm ci --no-audit --no-fund
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --no-audit --no-fund
 
       - name: Verify source and dependency health
         run: |
