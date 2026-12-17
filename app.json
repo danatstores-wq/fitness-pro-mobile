@@ -55,7 +55,8 @@
       "icon": "./assets/images/Luxury Fitness Pro Emblem.png",
       "permissions": [
         "android.permission.health.READ_STEPS"
-      ]
+      ],
+      "minSdkVersion": 26
     },
     "web": {
       "output": "single"
