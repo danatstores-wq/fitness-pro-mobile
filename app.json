@@ -52,7 +52,10 @@
     },
     "android": {
       "package": "com.danat.fitnesspro",
-      "icon": "./assets/images/Luxury Fitness Pro Emblem.png"
+      "icon": "./assets/images/Luxury Fitness Pro Emblem.png",
+      "permissions": [
+        "android.permission.health.READ_STEPS"
+      ]
     },
     "web": {
       "output": "single"
@@ -102,7 +105,8 @@
         {
           "userTrackingPermission": "Fitness Pro asks permission to use your device's advertising identifier to support relevant ads and measure advertising performance."
         }
-      ]
+      ],
+      "./plugins/with-health-connect-android"
     ]
   }
 }
