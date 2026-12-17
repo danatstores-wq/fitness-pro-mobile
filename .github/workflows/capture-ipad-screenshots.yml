@@ -116,52 +116,95 @@ jobs:
           fi
 
           echo "Installing app: $APP_PATH"
-          xcrun simctl boot "$UDID" 2>/dev/null || true
+          # Hosted macOS simulator services can stall during first boot. Bound
+          # every simctl call so the job fails with diagnostics instead of hanging.
+          python3 - "$UDID" "$APP_PATH" "$SCREENSHOT_DIR/Fitness-Pro-iPad-13-inch.png" <<'PY'
+          import json, subprocess, sys, time
+          udid, app, screenshot = sys.argv[1:]
 
-          # bootstatus can hang indefinitely on hosted macOS runners; cap it and
-          # collect simulator diagnostics rather than leaving the job stuck.
-          python3 - "$UDID" <<'PY'
-          import subprocess, sys
-          udid = sys.argv[1]
-          try:
-              subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"],
-                             check=True, timeout=240)
-          except subprocess.TimeoutExpired:
-              print("::error::iPad simulator did not finish booting within 4 minutes.")
-              subprocess.run(["xcrun", "simctl", "list", "devices", "available"])
+          def run(args, seconds, check=True):
+              cmd = ["xcrun", "simctl", *args]
+              print("+", " ".join(cmd), flush=True)
+              try:
+                  return subprocess.run(cmd, check=check, timeout=seconds,
+                                        text=True, stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT)
+              except subprocess.TimeoutExpired:
+                  print(f"::error::Timed out after {seconds}s: {' '.join(cmd)}", flush=True)
+                  raise SystemExit(1)
+
+          # Start the Simulator UI as well as the device service.
+          run(["boot", udid], 60, check=False)
+          subprocess.run(["open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", udid],
+                         timeout=30, check=False)
+          
+          # Poll device state instead of blocking indefinitely in bootstatus -b.
+          booted = False
+          for attempt in range(1, 61):
+              result = run(["list", "devices", "available", "-j"], 25)
+              try:
+                  devices = json.loads(result.stdout).get("devices", {})
+                  booted = any(d.get("udid") == udid and d.get("state") == "Booted"
+                               for group in devices.values() for d in group)
+              except (ValueError, AttributeError):
+                  booted = False
+              if booted:
+                  print(f"Simulator is Booted (poll {attempt}).", flush=True)
+                  break
+              time.sleep(10)
+          if not booted:
+              run(["list", "devices", "available"], 30, check=False)
+              print("::error::iPad simulator did not reach Booted state within 10 minutes.")
+              raise SystemExit(1)
+
+          # Give SpringBoard time to finish its first-launch setup.
+          time.sleep(25)
+          run(["status_bar", udid, "override", "--time", "9:41",
+               "--dataNetwork", "wifi", "--wifiMode", "active", "--wifiBars", "3",
+               "--cellularMode", "active", "--cellularBars", "4",
+               "--batteryState", "charged", "--batteryLevel", "100"], 45)
+          run(["install", udid, app], 240)
+
+          launched = False
+          for attempt in range(1, 4):
+              result = run(["launch", udid, "com.danat.fitnesspro"], 90, check=False)
+              if result.returncode == 0:
+                  launched = True
+                  print(result.stdout, flush=True)
+                  break
+              print(f"App launch attempt {attempt} failed: {result.stdout}", flush=True)
+              time.sleep(10)
+          if not launched:
+              run(["list", "devices"], 30, check=False)
+              run(["spawn", udid, "log", "show", "--last", "3m", "--style", "compact",
+                   "--predicate", 'process == "Fitness Pro"'], 45, check=False)
+              print("::error::Fitness Pro could not be launched in the iPad simulator.")
+              raise SystemExit(1)
+
+          time.sleep(20)
+          captured = False
+          for attempt in range(1, 4):
+              result = run(["io", udid, "screenshot", screenshot], 90, check=False)
+              if result.returncode == 0:
+                  captured = True
+                  break
+              print(f"Screenshot attempt {attempt} failed: {result.stdout}", flush=True)
+              time.sleep(5)
+          if not captured:
+              print("::error::Simulator did not provide a screenshot after 3 attempts.")
+              raise SystemExit(1)
+
+          dims = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", screenshot],
+                                check=True, text=True, stdout=subprocess.PIPE).stdout
+          print(dims, flush=True)
+          values = {}
+          for line in dims.splitlines():
+              if "pixelWidth:" in line: values["width"] = line.split(":")[-1].strip()
+              if "pixelHeight:" in line: values["height"] = line.split(":")[-1].strip()
+          if values != {"width": "2064", "height": "2752"}:
+              print(f"::error::Expected 2064x2752 for the 13-inch iPad screenshot, got {values}.")
               raise SystemExit(1)
           PY
-
-          xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
-          xcrun simctl install "$UDID" "$APP_PATH"
-
-          # Retry launch briefly to tolerate the first-boot SpringBoard delay.
-          LAUNCHED=0
-          for attempt in 1 2 3 4 5; do
-            if xcrun simctl launch "$UDID" com.danat.fitnesspro; then
-              LAUNCHED=1
-              break
-            fi
-            echo "Launch attempt $attempt failed; waiting 6 seconds."
-            sleep 6
-          done
-          if [ "$LAUNCHED" -ne 1 ]; then
-            echo "::error::Fitness Pro could not be launched in the iPad simulator."
-            xcrun simctl list devices
-            xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'process == "Fitness Pro"' || true
-            exit 1
-          fi
-
-          # Allow the splash screen to finish and the dashboard to render.
-          sleep 15
-          xcrun simctl io "$UDID" screenshot "$SCREENSHOT_DIR/Fitness-Pro-iPad-13-inch.png"
-          sips -g pixelWidth -g pixelHeight "$SCREENSHOT_DIR/Fitness-Pro-iPad-13-inch.png"
-          WIDTH="$(sips -g pixelWidth "$SCREENSHOT_DIR/Fitness-Pro-iPad-13-inch.png" | awk '/pixelWidth/ {print $2}')"
-          HEIGHT="$(sips -g pixelHeight "$SCREENSHOT_DIR/Fitness-Pro-iPad-13-inch.png" | awk '/pixelHeight/ {print $2}')"
-          if [ "$WIDTH" != "2064" ] || [ "$HEIGHT" != "2752" ]; then
-            echo "::error::Expected 2064x2752 for the 13-inch iPad screenshot, got ${WIDTH}x${HEIGHT}."
-            exit 1
-          fi
 
       - name: Upload simulator diagnostics
         if: always()
