@@ -62,11 +62,11 @@ jobs:
             fi
           done
 
+      - name: Refresh lockfile for the pinned Expo SDK patch versions
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
       - name: Install JavaScript dependencies
         run: npm ci --no-audit --no-fund
-
-      - name: Align Expo packages with the installed SDK
-        run: npx expo install --fix
 
       - name: Verify source and dependency health
         run: |
