@@ -700,6 +700,88 @@ export async function addFoodPlanToDiary(
 }
 
 
+export async function addWeeklyFoodPlanToDiary(
+  days: {
+    date: Date;
+    items: { foodId: number; mealType: "breakfast" | "lunch" | "dinner" | "snacks"; quantityGrams: number }[];
+  }[]
+): Promise<number> {
+  if (days.length !== 7) throw new Error("A weekly plan must contain seven days.");
+  for (const day of days) {
+    if (!day.items.length || day.items.some(item =>
+      !Number.isInteger(item.foodId) || item.foodId <= 0 ||
+      !["breakfast", "lunch", "dinner", "snacks"].includes(item.mealType) ||
+      !Number.isFinite(item.quantityGrams) || item.quantityGrams <= 0
+    )) throw new Error("The weekly plan contains an invalid food or quantity.");
+  }
+
+  const db = await database();
+  let insertedDays = 0;
+  await db.withTransactionAsync(async () => {
+    const priorImports = await db.getAllAsync<{ plan_key: string }>(
+      "SELECT plan_key FROM meal_plan_diary_imports"
+    );
+    const existingDays = new Set<string>();
+    for (const row of priorImports) {
+      try {
+        const savedDay = JSON.parse(row.plan_key)?.day;
+        if (typeof savedDay === "string") existingDays.add(savedDay);
+      } catch { /* Ignore malformed legacy import keys. */ }
+    }
+
+    const foodIds = [...new Set(days.flatMap(day => day.items.map(item => item.foodId)))];
+    const placeholders = foodIds.map(() => "?").join(",");
+    const availableFoods = await db.getAllAsync<{ id: number }>(
+      `SELECT id FROM foods WHERE id IN (${placeholders})`,
+      ...foodIds
+    );
+    const availableFoodIds = new Set(availableFoods.map(food => food.id));
+    if (foodIds.some(id => !availableFoodIds.has(id))) {
+      throw new Error("A food in this plan is no longer available. Generate the plan again.");
+    }
+
+    for (const dayPlan of days) {
+      const day = dayPlan.date.toISOString().slice(0, 10);
+      if (existingDays.has(day)) continue;
+
+      const timestamp = dayPlan.date.toISOString();
+      const existingMeals = await db.getAllAsync<{ id: number; meal_type: string }>(
+        "SELECT id, meal_type FROM meals WHERE eaten_at LIKE ?",
+        `${day}%`
+      );
+      const mealIds = new Map(existingMeals.map(meal => [meal.meal_type, meal.id]));
+      for (const item of dayPlan.items) {
+        let mealId = mealIds.get(item.mealType);
+        if (!mealId) {
+          const created = await db.runAsync(
+            "INSERT INTO meals (eaten_at, meal_type) VALUES (?, ?)",
+            timestamp, item.mealType
+          );
+          mealId = created.lastInsertRowId;
+          mealIds.set(item.mealType, mealId);
+        }
+        await db.runAsync(
+          "INSERT INTO meal_items (meal_id, food_id, quantity_g) VALUES (?, ?, ?)",
+          mealId, item.foodId, item.quantityGrams
+        );
+      }
+
+      const normalizedItems = dayPlan.items
+        .map(item => [item.foodId, item.mealType, item.quantityGrams] as const)
+        .sort((a, b) => a[1].localeCompare(b[1]) || a[0] - b[0] || a[2] - b[2]);
+      const planKey = JSON.stringify({ day, items: normalizedizedItems });
+      await db.runAsync(
+        "INSERT INTO meal_plan_diary_imports (plan_key, imported_at) VALUES (?, ?)",
+        planKey, new Date().toISOString()
+      );
+      existingDays.add(day);
+      insertedDays++;
+    }
+  });
+  return insertedDays;
+}
+
+
 export type CustomMealSummary = { id: number; name: string; ingredient_count: number };
 export type CustomMealItem = { food_id: number; name: string; quantity_g: number; calories: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null };
 
