@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 120
     env:
       EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
-      EXPO_PUBLIC_ADMOB_USE_TEST_ADS: "true"
+      EXPO_PUBLIC_ADMOB_USE_TEST_ADS: "false"
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
       APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
@@ -82,11 +82,16 @@ jobs:
           PROJECT_FILE="$(find ios -type f -name project.pbxproj -print -quit)"
           test -n "$INFO_PLIST" && test -n "$PRIVACY_MANIFEST" && test -n "$PROJECT_FILE"
           ACTUAL_ADMOB_APP_ID="$(/usr/libexec/PlistBuddy -c 'Print :GADApplicationIdentifier' "$INFO_PLIST")"
-          EXPECTED_TEST_ADMOB_APP_ID="ca-app-pub-3940256099942544~1458002511"
-          if [ "$ACTUAL_ADMOB_APP_ID" != "$EXPECTED_TEST_ADMOB_APP_ID" ]; then
-            echo "::error::TestFlight build must use Google's test AdMob App ID. Found: $ACTUAL_ADMOB_APP_ID"
+          EXPECTED_PRODUCTION_ADMOB_APP_ID="ca-app-pub-1622329571366129~8528682424"
+          if [ "$ACTUAL_ADMOB_APP_ID" != "$EXPECTED_PRODUCTION_ADMOB_APP_ID" ]; then
+            echo "::error::TestFlight build must use the Fitness Pro production iOS AdMob App ID. Found: $ACTUAL_ADMOB_APP_ID"
             exit 1
           fi
+          if grep -R -n 'ca-app-pub-3940256099942544' src/ads app.json app.config.js; then
+            echo "::error::Google test ad IDs must not be included in the production TestFlight build."
+            exit 1
+          fi
+          echo "PASS: production iOS AdMob App ID selected; production banner and interstitial IDs are configured in src/ads."
           /usr/libexec/PlistBuddy -c 'Print :NSUserTrackingUsageDescription' "$INFO_PLIST"
           /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$INFO_PLIST"
           python3 - "$INFO_PLIST" "$PRIVACY_MANIFEST" <<'PY'
