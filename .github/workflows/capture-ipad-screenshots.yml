@@ -33,9 +33,23 @@ jobs:
       - name: Generate native iOS project
         run: npx expo prebuild --platform ios --no-install
 
-      - name: Install CocoaPods
+      - name: Install CocoaPods (retry transient download failures)
         working-directory: ios
-        run: pod install
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "CocoaPods install attempt $attempt of 3"
+            if pod install; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "CocoaPods failed; waiting 20 seconds before retry."
+              sleep 20
+            fi
+          done
+          echo "::error::CocoaPods installation failed after 3 attempts."
+          exit 1
 
       - name: Find a 13-inch iPad simulator
         id: simulator
