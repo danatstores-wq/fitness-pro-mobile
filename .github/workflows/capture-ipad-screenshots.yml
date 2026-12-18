@@ -248,7 +248,7 @@ jobs:
           for attempt in range(1, 4):
               print(f"Screenshot attempt {attempt} of 3", flush=True)
               result = run(["io", udid, "screenshot", screenshot],
-                           90, check=False, retries=0)
+                           90, check=False, retries=0, fatal_timeout=False)
               if result is not None and result.returncode == 0:
                   captured = True
                   break
