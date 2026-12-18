@@ -191,13 +191,14 @@ jobs:
           "$HOME/.maestro/bin/maestro" --version
 
       - name: Capture five distinct iPad screens with Maestro
-        timeout-minutes: 30
+        timeout-minutes: 20
         shell: bash
         env:
           UDID: ${{ steps.simulator.outputs.udid }}
           APP_PATH: ${{ steps.app.outputs.path }}
           BUNDLE_ID: com.danat.fitnesspro
           MAESTRO_CLI_NO_ANALYTICS: "1"
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: "180000"
         run: |
           set -euo pipefail
           SCREENSHOT_DIR="$RUNNER_TEMP/FitnessPro-iPad-Screenshots"
@@ -207,10 +208,12 @@ jobs:
           # Start from a clean simulator, install the already-built app, and boot it.
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl install "$UDID" "$APP_PATH"
+          # Hard-kill installation if CoreSimulator stalls for more than 3 minutes.
+          perl -e 'alarm 180; exec @ARGV' xcrun simctl install "$UDID" "$APP_PATH"
 
           # Maestro navigates the real app UI and captures each screen separately.
-          maestro --device "$UDID" test \
+          # Hard-kill the test after 15 minutes while preserving debug output.
+          perl -e 'alarm 900; exec @ARGV' maestro --device "$UDID" test \
             --test-output-dir "$RUNNER_TEMP/maestro-test-output" \
             --debug-output "$RUNNER_TEMP/maestro-debug" \
             --flatten-debug-output \
