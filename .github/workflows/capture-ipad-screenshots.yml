@@ -196,7 +196,8 @@ jobs:
         run: |
           set -euo pipefail
           SCREENSHOT_DIR="$RUNNER_TEMP/FitnessPro-iPad-Screenshots"
-          mkdir -p "$SCREENSHOT_DIR"
+          mkdir -p "$SCREENSHOT_DIR" "$GITHUB_WORKSPACE/.maestro/screenshots"
+          rm -f "$GITHUB_WORKSPACE/.maestro/screenshots/"*.png
 
           # Start from a clean simulator, install the already-built app, and boot it.
           xcrun simctl boot "$UDID" || true
@@ -204,7 +205,7 @@ jobs:
           xcrun simctl install "$UDID" "$APP_PATH"
 
           # Maestro navigates the real app UI and captures each screen separately.
-          maestro test .maestro/flows/ipad-appstore-screenshots.yaml
+          maestro --device "$UDID" test .maestro/flows/ipad-appstore-screenshots.yaml
 
           # Maestro writes takeScreenshot outputs into its test artifact directory.
           for name in 01-dashboard 02-activity 03-progress 04-profile 05-food-diary; do
