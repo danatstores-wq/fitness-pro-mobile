@@ -530,7 +530,7 @@ function FitnessProApp() {
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
       <View style={[styles.appFrame, isTabletLayout && styles.tabletAppFrame]}>
-      <Image source={require("./assets/images/background.jpg")} style={[styles.appBackgroundImage, isTabletLayout && styles.tabletAppBackgroundImage]} resizeMode={isTabletLayout ? "contain" : "cover"} />
+      <Image source={require("./assets/images/background.jpg")} style={[styles.appBackgroundImage, isTabletLayout && styles.tabletAppBackgroundImage]} resizeMode={isTabletLayout || isWebPlatform ? "contain" : "cover"} />
       <Modal visible={launchCampaignVisible && Boolean(launchCampaign)} animationType="fade" presentationStyle="fullScreen" onRequestClose={skipLaunchCampaign}>
         <View style={{ flex:  1, backgroundColor: "#06182B", justifyContent: "center" }}>
           {launchCampaign?.mediaType === "image" ? <Image source={{ uri: launchCampaign.mediaUrl }} style={{ width: "100%", height: "100%", position: "absolute" }} resizeMode="contain" /> :
