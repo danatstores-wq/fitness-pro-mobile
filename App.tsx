@@ -530,7 +530,7 @@ function FitnessProApp() {
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
       <View style={[styles.appFrame, isTabletLayout && styles.tabletAppFrame]}>
-      <Image source={require("./assets/images/background.jpg")} style={styles.appBackgroundImage} resizeMode="cover" />
+      <Image source={require("./assets/images/background.jpg")} style={[styles.appBackgroundImage, isTabletLayout && styles.tabletAppBackgroundImage]} resizeMode={isTabletLayout ? "contain" : "cover"} />
       <Modal visible={launchCampaignVisible && Boolean(launchCampaign)} animationType="fade" presentationStyle="fullScreen" onRequestClose={skipLaunchCampaign}>
         <View style={{ flex:  1, backgroundColor: "#06182B", justifyContent: "center" }}>
           {launchCampaign?.mediaType === "image" ? <Image source={{ uri: launchCampaign.mediaUrl }} style={{ width: "100%", height: "100%", position: "absolute" }} resizeMode="contain" /> :
@@ -563,8 +563,8 @@ function FitnessProApp() {
       </View>}
 
       <View style={{ flex: 1 }}>
-        {tab === "dashboard" && <View style={styles.dashboardScreenBackground}><ScrollView contentContainerStyle={styles.dashboardContent}>
-  <View style={styles.dashboardHero}>
+        {tab === "dashboard" && <View style={styles.dashboardScreenBackground}><ScrollView contentContainerStyle={[styles.dashboardContent, isTabletLayout && styles.tabletDashboardContent]}>
+  <View style={[styles.dashboardHero, isTabletLayout && styles.tabletDashboardHero]}>
 
     <View style={styles.dashboardBrandRow}>
       <Image source={require("./assets/images/danat-logo.png")} style={styles.dashboardBrandLogo} resizeMode="contain" />
@@ -592,7 +592,7 @@ function FitnessProApp() {
     </Pressable>
   </View>
   {!hydrated ? <View style={styles.dashboardLoading}><Text style={styles.dashboardLoadingText}>{t.loadingDashboard}</Text></View> : <>
-    <View style={[styles.calorieHero,styles.dashboardCalories]}>
+    <View style={[styles.calorieHero,styles.dashboardCalories, isTabletLayout && styles.tabletDashboardPanel]}>
       <View style={styles.dashboardFlame}><Image source={require("./assets/images/flame.png")} style={styles.dashboardFlameImage} resizeMode="contain"/></View>
       <View style={styles.dashboardCalorieBlock}>
         <Text style={styles.dashboardCalorieValue}>{dailyIntake.calories===null?"0":Math.round(dailyIntake.calories).toLocaleString(language==="fr"?"fr-FR":language==="ar"?"ar":"en-US")}</Text>
@@ -606,7 +606,7 @@ function FitnessProApp() {
       </View>
       <View style={styles.dashboardGoalRing}><Text style={styles.dashboardGoalRingText}>{Math.max(0,Math.round((metrics?.calories||2000)-(dailyIntake.calories||0))).toLocaleString(language==="fr"?"fr-FR":language==="ar"?"ar":"en-US")}</Text><Text style={styles.dashboardGoalRingCaption}>{t.remaining}</Text></View>
     </View>
-    <View style={styles.dashboardTiles}>
+    <View style={[styles.dashboardTiles, isTabletLayout && styles.tabletDashboardTiles]}>
       {([
         ["scanner.png",language==="ar"?"مسح الطعام":language==="fr"?"Scanner":"Scanner","scanner"],
         ["food-diary.png",language==="ar"?"سجل الطعام":language==="fr"?"Journal alimentaire":"Food Diary","diary"],
@@ -619,7 +619,7 @@ function FitnessProApp() {
         <Text style={styles.dashboardTileLabel}>{label}</Text>
       </Pressable>)}
     </View>
-    <View style={styles.dashboardNutrition}>
+    <View style={[styles.dashboardNutrition, isTabletLayout && styles.tabletDashboardPanel]}>
       <View style={styles.dashboardNutritionHeading}><Text style={styles.dashboardNutritionTitle}>{language==="ar"?"تغذيتك اليوم":language==="fr"?"Nutrition du jour":"Today's Nutrition"}</Text><Pressable onPress={()=>navigateToTab("diary")}><Text style={styles.dashboardNutritionLink}>{language==="ar"?"عرض التفاصيل":language==="fr"?"Voir détails":"View Details"} ›</Text></Pressable></View>
       <View style={styles.dashboardNutritionBar}><View style={[styles.dashboardNutritionSegment,{flex:Math.max(0,dailyIntake.carbs||0)*4,backgroundColor:"#16B85A"}]}/><View style={[styles.dashboardNutritionSegment,{flex:Math.max(0,dailyIntake.protein||0)*4,backgroundColor:"#168CF0"}]}/><View style={[styles.dashboardNutritionSegment,{flex:Math.max(0,dailyIntake.fats||0)*9,backgroundColor:"#FF941F"}]}/></View>
       <View style={styles.dashboardNutritionLabels}>
@@ -855,7 +855,7 @@ function FitnessProApp() {
         }}
       />
       <AdBanner enabled={adsReady} requestNonPersonalizedAdsOnly={requestNonPersonalizedAdsOnly} />
-      <View style={[styles.tabBar, isRTL && styles.rowReverse]}>
+      <View style={[styles.tabBar, isRTL && styles.rowReverse, isTabletLayout && styles.tabletTabBar]}>
         {([
           ["dashboard", "home", "home-outline", t.dashboard],
           ["diary", "book", "book-outline", t.diary],
@@ -1131,6 +1131,13 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#EAF3FC", alignItems: "center" },
   appFrame: { flex: 1, width: "100%", maxWidth: 480, alignSelf: "center", backgroundColor: BG, borderLeftWidth: 1, borderRightWidth: 1, borderColor: "#D5E4F2" },
   tabletAppFrame: { maxWidth: 1180, borderLeftWidth: 0, borderRightWidth: 0 },
+  tabletAppBackgroundImage: { width: "100%", height: "100%", backgroundColor: "#082B50" },
+  tabletDashboardContent: { width: "100%", maxWidth: 1080, alignSelf: "center", paddingHorizontal: 24, paddingBottom: 28 },
+  tabletDashboardHero: { minHeight: 350, paddingHorizontal: 30, paddingTop: 24, paddingBottom: 24 },
+  tabletDashboardPanel: { marginHorizontal: 24 },
+  tabletDashboardTiles: { paddingHorizontal: 24, gap: 16 },
+  tabletTabBar: { width: "100%", maxWidth: 1080, alignSelf: "center", paddingHorizontal: 24 },
+
   header: { paddingHorizontal: 23, paddingTop: 13, paddingBottom: 16, backgroundColor: "rgba(255,255,255,0.94)", borderBottomWidth: 1, borderBottomColor: "#D5E4F2" },
   brand: { flexDirection: "row", alignItems: "center", gap: 13 },
   rowReverse: { flexDirection: "row-reverse" },
