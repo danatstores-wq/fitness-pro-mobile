@@ -7,75 +7,61 @@ This directory contains the source for the shared Cloudflare Worker used to stor
 - Worker: `danat-media-worker`
 - R2 bucket binding variable: `DANAT_ADVERTISING`
 - R2 bucket: `danat-advertising`
-- Active app ID: `fitness-pro`
-- Firebase project: `fitness-pro-by-danat`
-- Authorized admin email: `danatstores@gmail.com`
-- Allowed browser origin: `https://danatstores-wq.github.io`
+- Worker URL: `https://danat-media-worker.danatstores.workers.dev`
 
-The Worker currently registers Fitness Pro only. Future apps are intentionally not enabled yet. To add an app later, add its app ID, Firebase project ID, admin email allowlist, and allowed web origins to `APP_REGISTRY` in `worker.js`. The app's media is isolated under its own R2 object-key prefix.
+Registered applications are isolated by app ID and R2 object-key prefix:
+
+| App ID | Firebase project | Authorized admin | R2 prefix |
+| --- | --- | --- | --- |
+| `fitness-pro` | `fitness-pro-by-danat` | `danatstores@gmail.com` | `fitness-pro/` |
+| `danat-build` | `danat-build` | `danatstores@gmail.com` | `danat-build/` |
+
+Both apps use the existing Pages origin `https://danatstores-wq.github.io`. Native mobile requests may omit Origin, but every write still requires a valid, verified Firebase ID token for the matching app's Firebase project and administrator email.
 
 ## Cloudflare setup
 
 1. Open Workers & Pages and select `danat-media-worker`.
 2. Open **Edit Code**.
-3. Replace the starter code with the complete contents of `worker.js`.
+3. Replace the deployed code with the complete contents of `worker.js` from this directory.
 4. Confirm the R2 binding is named exactly `DANAT_ADVERTISING` and points to `danat-advertising`.
-5. Save and deploy only after reviewing the code.
+5. Review and deploy. Do not create another Worker or change the existing bucket binding.
 
 No R2 access keys, Firebase passwords, or service-account secrets belong in this source file.
 
 ## API
 
-- `GET /health` — basic health check.
-- `GET /media/fitness-pro/{objectKey}` — public media delivery.
-- `PUT /v1/fitness-pro/objects/{objectKey}` — authenticated upload or replacement.
-- `DELETE /v1/fitness-pro/objects/{objectKey}` — authenticated deletion.
-- `GET /v1/fitness-pro/campaigns` — public list of campaigns active within their scheduled dates.
-- `GET /v1/fitness-pro/admin/campaigns` — authenticated admin view of all campaigns.
-- `PUT /v1/fitness-pro/admin/campaigns` — authenticated admin save/replace of the campaign manifest.
+- `GET /health` — health check and registered app IDs.
+- `GET /media/{appId}/{objectKey}` — public media delivery.
+- `PUT /v1/{appId}/objects/{objectKey}` — authenticated upload or replacement.
+- `DELETE /v1/{appId}/objects/{objectKey}` — authenticated deletion.
+- `GET /v1/{appId}/campaigns` — public list of active campaigns within their scheduled dates.
+- `GET /v1/{appId}/admin/campaigns` — authenticated admin view of all campaigns.
+- `PUT /v1/{appId}/admin/campaigns` — authenticated admin save/replace of the campaign manifest.
+
+Danat Build country-specific public campaign reads use:
+
+`GET /v1/danat-build/campaigns?country=LB`
+
+Supported Danat Build country codes: `LB`, `AE`, `SA`, `QA`, `KW`, `OM`, `BH`, `EG`, `IQ`.
 
 For PUT and DELETE, send a valid Firebase ID token in
 `Authorization: Bearer <Firebase ID token>`. The token must belong to the
 registered Firebase project, have a verified email, and match the app's
 administrator allowlist.
 
-Uploads use the raw file bytes as the request body and a matching
-`Content-Type` header. Allowed files are JPEG, PNG, WebP, GIF, MP4, and WebM.
+Uploads use raw file bytes as the request body and a matching
+`Content-Type` header. Allowed files are JPEG, PNG, WebP, GIF, MP4 and WebM.
 Images are limited to 8 MB; videos are limited to 100 MB.
 
-## Campaign manifest
+## Campaign manifests
 
-Campaign metadata is stored as one JSON object in R2 at
-`fitness-pro/_config/campaigns.json`; it does not use Firestore.
+Campaign metadata is stored in R2, not Firestore:
 
-The manifest format is:
+- Fitness Pro: `fitness-pro/_config/campaigns.json`
+- Danat Build: `danat-build/_config/campaigns.json`
 
-```json
-{
-  "version": 1,
-  "campaigns": [
-    {
-      "id": "campaign-001",
-      "title": { "en": "Campaign title", "ar": "عنوان الإعلان", "fr": "Titre de la campagne" },
-      "description": { "en": "Optional text", "ar": "نص اختياري", "fr": "Texte facultatif" },
-      "mediaType": "image",
-      "mediaUrl": "https://danat-media-worker.danatstores.workers.dev/media/fitness-pro/ads/example.jpg",
-      "destinationUrl": "https://advertiser.example/",
-      "startsAt": "2026-12-15T00:00:00.000Z",
-      "endsAt": "2027-01-15T23:59:59.000Z",
-      "status": "active"
-    }
-  ]
-}
-```
+Each app has independent validation and campaign data. Fitness Pro retains its multilingual image/video campaign format. Danat Build campaigns require a supported `countryCode`, `advertiserName`, an image hosted in the Danat Build R2 prefix, an HTTPS destination URL, valid start/end dates, active/paused status, and a display duration from 1 to 300 seconds.
 
-The manifest is limited to 256 KB and 100 campaigns. Titles are required in
-English, Arabic and French. Media must use this app's own public R2 media path;
-destination links are optional; when supplied, they must use HTTPS. Campaigns without a destination link display without a Visit advertiser / Learn more button. The public endpoint returns only campaigns
-whose status is active and whose schedule includes the current time. The
-admin endpoint requires a verified Firebase ID token from the registered
-administrator.
+The manifest is limited to 256 KB and 100 campaigns. Public Danat Build campaign reads can be filtered by country and return only active campaigns within their scheduled dates. App media is isolated by prefix; one app cannot read or delete another app's objects through these routes.
 
-The app-side advertising page and campaign manager are separate from this API.
-Impression/click analytics and payment processing are not included. Advertiser
-payments are handled outside the app.
+Impression/click analytics and payment processing are not included. Advertiser payments are handled outside the app.
