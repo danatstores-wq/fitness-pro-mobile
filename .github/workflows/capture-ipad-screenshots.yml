@@ -115,68 +115,77 @@ jobs:
           echo "app_path=$APP_PATH" >> "$GITHUB_OUTPUT"
           echo "Found app: $APP_PATH"
 
-      - name: Prepare simctl helper with optional timeout handling
+      - name: Prepare simctl helper with hard process-group timeouts
         shell: bash
         run: |
           set -euo pipefail
           cat > "$RUNNER_TEMP/simctl_helper.py" <<'PY'
+          import os
+          import signal
           import subprocess
-          import time
+          import tempfile
 
-          def run(args, seconds, check=True, retries=0, fatal_timeout=True):
+          def run(args, seconds, check=True):
               cmd = ["xcrun", "simctl", *args]
-              for attempt in range(retries + 1):
-                  print("+", " ".join(cmd), flush=True)
+              print("+", " ".join(cmd), flush=True)
+              with tempfile.TemporaryFile(mode="w+") as out:
+                  p = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT,
+                                       text=True, start_new_session=True)
                   try:
-                      result = subprocess.run(cmd, check=False, timeout=seconds,
-                                              text=True, stdout=subprocess.PIPE,
-                                              stderr=subprocess.STDOUT)
-                  except subprocess.TimeoutExpired as exc:
-                      output = exc.stdout or ""
-                      if isinstance(output, bytes):
-                          output = output.decode("utf-8", errors="replace")
+                      p.wait(timeout=seconds)
+                  except subprocess.TimeoutExpired:
+                      try:
+                          os.killpg(p.pid, signal.SIGKILL)
+                      except ProcessLookupError:
+                          pass
+                      p.wait()
+                      out.seek(0)
+                      output = out.read()
                       if output:
                           print(output, end="", flush=True)
                       print(f"::warning::Timed out after {seconds}s: {' '.join(cmd)}", flush=True)
-                      if attempt < retries:
-                          time.sleep(10)
-                          continue
-                      if fatal_timeout:
-                          print("::error::CoreSimulator did not respond to simctl.", flush=True)
-                          raise SystemExit(1)
                       return None
-
-                  if result.stdout:
-                      print(result.stdout, end="", flush=True)
-                  print(f"simctl exit code: {result.returncode}", flush=True)
-                  if check and result.returncode != 0:
-                      raise subprocess.CalledProcessError(
-                          result.returncode, cmd, output=result.stdout
-                      )
-                  return result
+                  out.seek(0)
+                  output = out.read()
+                  if output:
+                      print(output, end="", flush=True)
+              print(f"simctl exit code: {p.returncode}", flush=True)
+              if check and p.returncode != 0:
+                  raise SystemExit(p.returncode)
+              return p
           PY
           python3 -m py_compile "$RUNNER_TEMP/simctl_helper.py"
 
       - name: Boot iPad simulator
         shell: bash
+        timeout-minutes: 10
         env:
           SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
         run: |
           set -euo pipefail
-          echo "Shutting down existing simulator instances for a clean boot."
           SIMULATOR_UDID="$SIMULATOR_UDID" python3 - <<'PY'
           import os, sys
           sys.path.insert(0, os.environ["RUNNER_TEMP"])
           from simctl_helper import run
-          run(["shutdown", "all"], 60, check=False)
           udid = os.environ["SIMULATOR_UDID"]
-          run(["boot", udid], 30, check=False)
-          run(["bootstatus", udid, "-b"], 300)
+          print("Shutting down all existing simulators.", flush=True)
+          run(["shutdown", "all"], 90, check=False)
+          print("Erasing selected iPad simulator for a clean state.", flush=True)
+          erased = run(["erase", udid], 180)
+          if erased is None:
+              raise SystemExit("Simulator erase timed out.")
+          booted = run(["boot", udid], 90, check=False)
+          if booted is None:
+              raise SystemExit("Simulator boot timed out.")
+          ready = run(["bootstatus", udid, "-b"], 300)
+          if ready is None:
+              raise SystemExit("Simulator bootstatus timed out.")
           print("Simulator boot completed.", flush=True)
           PY
 
       - name: Configure simulator and install Fitness Pro
         shell: bash
+        timeout-minutes: 10
         env:
           SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
           APP_PATH: ${{ steps.app.outputs.app_path }}
@@ -189,17 +198,14 @@ jobs:
           sys.path.insert(0, os.environ["RUNNER_TEMP"])
           from simctl_helper import run
           udid = os.environ["SIMULATOR_UDID"]
-          # Exact optional status-bar override behavior requested:
-          run(["status_bar", udid, "override", "--time", "9:41",
-               "--dataNetwork", "wifi", "--wifiMode", "active", "--wifiBars", "3",
-               "--cellularMode", "active", "--cellularBars", "4",
-               "--batteryState", "charged", "--batteryLevel", "100"],
-              90, check=False, retries=2, fatal_timeout=False)
-          run(["install", udid, os.environ["APP_PATH"]], 240)
+          installed = run(["install", udid, os.environ["APP_PATH"]], 240)
+          if installed is None:
+              raise SystemExit("App installation timed out.")
           PY
 
       - name: Launch Fitness Pro on iPad
         shell: bash
+        timeout-minutes: 5
         env:
           SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
         run: |
@@ -212,8 +218,7 @@ jobs:
           launched = False
           for attempt in range(1, 4):
               print(f"App launch attempt {attempt} of 3", flush=True)
-              result = run(["launch", udid, "com.danat.fitnesspro"],
-                           90, check=False, retries=0, fatal_timeout=False)
+              result = run(["launch", udid, "com.danat.fitnesspro"], 90, check=False)
               if result is not None and result.returncode == 0:
                   time.sleep(20)
                   launched = True
@@ -231,6 +236,7 @@ jobs:
 
       - name: Capture and verify 13-inch iPad screenshot
         shell: bash
+        timeout-minutes: 5
         env:
           SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
         run: |
@@ -247,8 +253,7 @@ jobs:
           captured = False
           for attempt in range(1, 4):
               print(f"Screenshot attempt {attempt} of 3", flush=True)
-              result = run(["io", udid, "screenshot", screenshot],
-                           90, check=False, retries=0, fatal_timeout=False)
+              result = run(["io", udid, "screenshot", screenshot], 90, check=False)
               if result is not None and result.returncode == 0:
                   captured = True
                   break
