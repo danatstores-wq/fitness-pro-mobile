@@ -10,24 +10,24 @@ appId: com.danat.fitnesspro
 - extendedWaitUntil:
     visible: "Be Stronger"
     timeout: 30000
-- takeScreenshot: "01-dashboard"
+- takeScreenshot: ".maestro/screenshots/01-dashboard"
 - tapOn:
     text: "Activity"
     waitUntilVisible: true
 - waitForAnimationToEnd
-- takeScreenshot: "02-activity"
+- takeScreenshot: ".maestro/screenshots/02-activity"
 - tapOn:
     text: "Progress"
     waitUntilVisible: true
 - waitForAnimationToEnd
-- takeScreenshot: "03-progress"
+- takeScreenshot: ".maestro/screenshots/03-progress"
 - tapOn:
     text: "Profile"
     waitUntilVisible: true
 - waitForAnimationToEnd
-- takeScreenshot: "04-profile"
+- takeScreenshot: ".maestro/screenshots/04-profile"
 - tapOn:
     text: "Food diary"
     waitUntilVisible: true
 - waitForAnimationToEnd
-- takeScreenshot: "05-food-diary"
+- takeScreenshot: ".maestro/screenshots/05-food-diary"
