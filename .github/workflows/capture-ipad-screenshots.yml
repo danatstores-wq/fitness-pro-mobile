@@ -201,8 +201,8 @@ jobs:
         run: |
           set -euo pipefail
           SCREENSHOT_DIR="$RUNNER_TEMP/FitnessPro-iPad-Screenshots"
-          mkdir -p "$SCREENSHOT_DIR" "$GITHUB_WORKSPACE/.maestro/screenshots"
-          rm -f "$GITHUB_WORKSPACE/.maestro/screenshots/"*.png
+          mkdir -p "$SCREENSHOT_DIR" "$RUNNER_TEMP/maestro-test-output"
+          rm -rf "$RUNNER_TEMP/maestro-test-output/"*
 
           # Start from a clean simulator, install the already-built app, and boot it.
           xcrun simctl boot "$UDID" || true
@@ -211,16 +211,18 @@ jobs:
 
           # Maestro navigates the real app UI and captures each screen separately.
           maestro --device "$UDID" test \
+            --test-output-dir "$RUNNER_TEMP/maestro-test-output" \
             --debug-output "$RUNNER_TEMP/maestro-debug" \
             --flatten-debug-output \
             .maestro/flows/ipad-appstore-screenshots.yaml
 
-          # Maestro writes takeScreenshot outputs into its test artifact directory.
+          # Maestro stores takeScreenshot images under its test-output directory.
           for name in 01-dashboard 02-activity 03-progress 04-profile 05-food-diary; do
-            source_file="$GITHUB_WORKSPACE/.maestro/screenshots/$name.png"
-            if [ ! -f "$source_file" ]; then
+            source_file="$(find "$RUNNER_TEMP/maestro-test-output" -type f -name "$name.png" -print -quit)"
+            if [ -z "$source_file" ] || [ ! -f "$source_file" ]; then
               echo "::error::Maestro did not produce $name.png"
-              find "$HOME/.maestro" "$RUNNER_TEMP" -type f -name '*.png' -print 2>/dev/null | head -50 || true
+              echo "Available Maestro output files:"
+              find "$RUNNER_TEMP/maestro-test-output" "$RUNNER_TEMP/maestro-debug" -type f -print 2>/dev/null | head -100 || true
               exit 1
             fi
             cp "$source_file" "$SCREENSHOT_DIR/Fitness-Pro-iPad-$name.png"
@@ -235,7 +237,7 @@ jobs:
           for file in "$SCREENSHOT_DIR"/*.png; do
             echo "Checking $file"
             dimensions="$(sips -g pixelWidth -g pixelHeight "$file")"
-            printf '%s\\n' "$dimensions"
+            printf '%s\n' "$dimensions"
             if ! printf '%s' "$dimensions" | grep -q "pixelWidth: 2064" || ! printf '%s' "$dimensions" | grep -q "pixelHeight: 2752"; then
               echo "::error::Screenshot has unexpected dimensions: $file"
               exit 1
@@ -248,7 +250,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: maestro-debug
-          path: ${{ runner.temp }}/maestro-debug
+          path: |
+            ${{ runner.temp }}/maestro-debug
+            ${{ runner.temp }}/maestro-test-output
           if-no-files-found: warn
           retention-days: 3
 
