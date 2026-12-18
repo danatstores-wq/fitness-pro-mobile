@@ -120,28 +120,40 @@ jobs:
         run: |
           set -euo pipefail
           cat > "$RUNNER_TEMP/run-simctl.py" <<'PY'
-          import subprocess, sys
+          import subprocess, sys, time
           seconds = int(sys.argv[1])
           allow_failure = sys.argv[2] == "allow-failure"
-          args = sys.argv[3:]
+          fatal_timeout = sys.argv[3] == "fatal-timeout"
+          retries = int(sys.argv[4])
+          args = sys.argv[5:]
           cmd = ["xcrun", "simctl", *args]
-          print("+ " + " ".join(cmd), flush=True)
-          try:
-              result = subprocess.run(cmd, text=True, stdout=subprocess.PIPE,
-                                      stderr=subprocess.STDOUT, timeout=seconds)
-              if result.stdout:
-                  print(result.stdout, end="", flush=True)
-              print(f"simctl exit code: {result.returncode}", flush=True)
-              if result.returncode and not allow_failure:
-                  raise SystemExit(result.returncode)
-          except subprocess.TimeoutExpired as exc:
-              output = exc.stdout or b""
-              if isinstance(output, bytes):
-                  output = output.decode("utf-8", errors="replace")
-              if output:
-                  print(output, end="", flush=True)
-              print(f"::error::Timed out after {seconds}s: {' '.join(cmd)}", flush=True)
-              raise SystemExit(124)
+          for attempt in range(retries + 1):
+              print("+ " + " ".join(cmd) + f" (attempt {attempt + 1}/{retries + 1})", flush=True)
+              try:
+                  result = subprocess.run(cmd, check=False, text=True,
+                                          stdout=subprocess.PIPE,
+                                          stderr=subprocess.STDOUT, timeout=seconds)
+                  if result.stdout:
+                      print(result.stdout, end="", flush=True)
+                  print(f"simctl exit code: {result.returncode}", flush=True)
+                  if result.returncode and not allow_failure:
+                      raise SystemExit(result.returncode)
+                  raise SystemExit(0)
+              except subprocess.TimeoutExpired as exc:
+                  output = exc.stdout or b""
+                  if isinstance(output, bytes):
+                      output = output.decode("utf-8", errors="replace")
+                  if output:
+                      print(output, end="", flush=True)
+                  print(f"::warning::Timed out after {seconds}s: {' '.join(cmd)}", flush=True)
+                  if attempt < retries:
+                      time.sleep(10)
+                      continue
+                  if fatal_timeout:
+                      print("::error::CoreSimulator did not respond to simctl.", flush=True)
+                      raise SystemExit(124)
+                  print("::warning::Optional simulator command timed out; continuing.", flush=True)
+                  raise SystemExit(0)
           PY
           python3 -m py_compile "$RUNNER_TEMP/run-simctl.py"
 
@@ -151,9 +163,11 @@ jobs:
           SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
         run: |
           set -euo pipefail
+          echo "Shutting down existing simulator instances for a clean boot."
+          python3 "$RUNNER_TEMP/run-simctl.py" 60 allow-failure fatal-timeout 0 shutdown all
           echo "Booting simulator $SIMULATOR_UDID"
-          python3 "$RUNNER_TEMP/run-simctl.py" 30 allow-failure boot "$SIMULATOR_UDID"
-          python3 "$RUNNER_TEMP/run-simctl.py" 300 required bootstatus "$SIMULATOR_UDID" -b
+          python3 "$RUNNER_TEMP/run-simctl.py" 30 allow-failure fatal-timeout 0 boot "$SIMULATOR_UDID"
+          python3 "$RUNNER_TEMP/run-simctl.py" 300 required fatal-timeout 0 bootstatus "$SIMULATOR_UDID" -b
           echo "Simulator boot completed."
 
       - name: Configure simulator and install Fitness Pro
@@ -163,8 +177,10 @@ jobs:
           APP_PATH: ${{ steps.app.outputs.app_path }}
         run: |
           set -euo pipefail
-          python3 "$RUNNER_TEMP/run-simctl.py" 45 required status_bar "$SIMULATOR_UDID" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
-          python3 "$RUNNER_TEMP/run-simctl.py" 240 required install "$SIMULATOR_UDID" "$APP_PATH"
+          echo "Waiting 60 seconds for CoreSimulator services to settle."
+          sleep 60
+          python3 "$RUNNER_TEMP/run-simctl.py" 90 allow-failure optional-timeout 2 status_bar "$SIMULATOR_UDID" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularBars 4 --batteryState charged --batteryLevel 100
+          python3 "$RUNNER_TEMP/run-simctl.py" 240 required fatal-timeout 0 install "$SIMULATOR_UDID" "$APP_PATH"
 
       - name: Launch Fitness Pro on iPad
         shell: bash
@@ -174,15 +190,15 @@ jobs:
           set -euo pipefail
           for attempt in 1 2 3; do
             echo "App launch attempt $attempt of 3"
-            if python3 "$RUNNER_TEMP/run-simctl.py" 90 required launch "$SIMULATOR_UDID" com.danat.fitnesspro; then
+            if python3 "$RUNNER_TEMP/run-simctl.py" 90 required fatal-timeout 0 launch "$SIMULATOR_UDID" com.danat.fitnesspro; then
               sleep 20
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then sleep 10; fi
           done
           echo "Collecting simulator state and Fitness Pro process logs..."
-          python3 "$RUNNER_TEMP/run-simctl.py" 30 allow-failure list devices
-          python3 "$RUNNER_TEMP/run-simctl.py" 45 allow-failure spawn "$SIMULATOR_UDID" log show --last 3m --style compact --predicate 'process == "Fitness Pro"'
+          python3 "$RUNNER_TEMP/run-simctl.py" 30 allow-failure fatal-timeout 0 list devices
+          python3 "$RUNNER_TEMP/run-simctl.py" 45 allow-failure fatal-timeout 0 spawn "$SIMULATOR_UDID" log show --last 3m --style compact --predicate 'process == "Fitness Pro"'
           echo "::error::Fitness Pro could not be launched in the iPad simulator."
           exit 1
 
@@ -195,7 +211,19 @@ jobs:
           SCREENSHOT_DIR="$RUNNER_TEMP/FitnessPro-iPad-Screenshots"
           SCREENSHOT="$SCREENSHOT_DIR/Fitness-Pro-iPad-13-inch.png"
           mkdir -p "$SCREENSHOT_DIR"
-          python3 "$RUNNER_TEMP/run-simctl.py" 90 required io "$SIMULATOR_UDID" screenshot "$SCREENSHOT"
+          CAPTURED=false
+          for attempt in 1 2 3; do
+            echo "Screenshot attempt $attempt of 3"
+            if python3 "$RUNNER_TEMP/run-simctl.py" 90 required fatal-timeout 0 io "$SIMULATOR_UDID" screenshot "$SCREENSHOT"; then
+              CAPTURED=true
+              break
+            fi
+            if [ "$attempt" -lt 3 ]; then sleep 10; fi
+          done
+          if [ "$CAPTURED" != "true" ]; then
+            echo "::error::Screenshot capture failed or timed out after 3 attempts."
+            exit 1
+          fi
           sips -g pixelWidth -g pixelHeight "$SCREENSHOT"
           WIDTH="$(sips -g pixelWidth "$SCREENSHOT" | awk '/pixelWidth:/ {print $2}')"
           HEIGHT="$(sips -g pixelHeight "$SCREENSHOT" | awk '/pixelHeight:/ {print $2}')"
