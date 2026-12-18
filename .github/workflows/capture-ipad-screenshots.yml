@@ -138,6 +138,11 @@ jobs:
     timeout-minutes: 45
 
     steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
       - name: Download built app
         uses: actions/download-artifact@v4
         with:
@@ -210,7 +215,7 @@ jobs:
           # Maestro writes takeScreenshot outputs into its test artifact directory.
           for name in 01-dashboard 02-activity 03-progress 04-profile 05-food-diary; do
             source_file="$GITHUB_WORKSPACE/.maestro/screenshots/$name.png"
-            if [ -z "$source_file" ]; then
+            if [ ! -f "$source_file" ]; then
               echo "::error::Maestro did not produce $name.png"
               find "$HOME/.maestro" "$RUNNER_TEMP" -type f -name '*.png' -print 2>/dev/null | head -50 || true
               exit 1
@@ -234,6 +239,15 @@ jobs:
             fi
           done
           echo "All five 2064x2752 iPad screenshots captured and verified."
+
+      - name: Upload Maestro debug output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-debug
+          path: ~/.maestro/tests
+          if-no-files-found: warn
+          retention-days: 3
 
       - name: Upload iPad screenshot artifact
         uses: actions/upload-artifact@v4
