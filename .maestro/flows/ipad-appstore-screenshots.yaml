@@ -1,0 +1,33 @@
+appId: com.danat.fitnesspro
+---
+- launchApp:
+    clearState: false
+- waitForAnimationToEnd:
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "Dashboard"
+    timeout: 30000
+- takeScreenshot: "01-dashboard"
+- tapOn:
+    text: "Skip and continue to app"
+    optional: true
+- tapOn:
+    text: "Activity"
+    waitUntilVisible: true
+- waitForAnimationToEnd
+- takeScreenshot: "02-activity"
+- tapOn:
+    text: "Progress"
+    waitUntilVisible: true
+- waitForAnimationToEnd
+- takeScreenshot: "03-progress"
+- tapOn:
+    text: "Profile"
+    waitUntilVisible: true
+- waitForAnimationToEnd
+- takeScreenshot: "04-profile"
+- tapOn:
+    text: "Food diary"
+    waitUntilVisible: true
+- waitForAnimationToEnd
+- takeScreenshot: "05-food-diary"
