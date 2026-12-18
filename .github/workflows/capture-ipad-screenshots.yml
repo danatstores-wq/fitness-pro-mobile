@@ -179,7 +179,7 @@ jobs:
           set -euo pipefail
           echo "Waiting 60 seconds for CoreSimulator services to settle."
           sleep 60
-          python3 "$RUNNER_TEMP/run-simctl.py" 90 allow-failure optional-timeout 2 status_bar "$SIMULATOR_UDID" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularBars 4 --batteryState charged --batteryLevel 100
+          python3 "$RUNNER_TEMP/run-simctl.py" 90 allow-failure optional-timeout 2 status_bar "$SIMULATOR_UDID" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
           python3 "$RUNNER_TEMP/run-simctl.py" 240 required fatal-timeout 0 install "$SIMULATOR_UDID" "$APP_PATH"
 
       - name: Launch Fitness Pro on iPad
