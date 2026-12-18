@@ -93,14 +93,12 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
-      - name: Boot simulator and capture app screenshot
+      - name: Locate built Fitness Pro app
+        id: app
         shell: bash
         run: |
           set -euo pipefail
-          UDID="${{ steps.simulator.outputs.udid }}"
           PRODUCTS_DIR="$RUNNER_TEMP/FitnessPro-iPad-DerivedData/Build/Products"
-          SCREENSHOT_DIR="$RUNNER_TEMP/FitnessPro-iPad-Screenshots"
-          mkdir -p "$SCREENSHOT_DIR"
           APP_PATH=""
           while IFS= read -r candidate; do
             BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$candidate/Info.plist" 2>/dev/null || true)"
@@ -114,99 +112,98 @@ jobs:
             find "$PRODUCTS_DIR" -maxdepth 4 -type d -name '*.app' -print
             exit 1
           fi
+          echo "app_path=$APP_PATH" >> "$GITHUB_OUTPUT"
+          echo "Found app: $APP_PATH"
 
-          echo "Installing app: $APP_PATH"
-          # Hosted macOS simulator services can stall during first boot. Bound
-          # every simctl call so the job fails with diagnostics instead of hanging.
-          python3 - "$UDID" "$APP_PATH" "$SCREENSHOT_DIR/Fitness-Pro-iPad-13-inch.png" <<'PY'
-          import json, os, subprocess, sys, time
-          udid, app, screenshot = sys.argv[1:]
-
-          def run(args, seconds, check=True, retries=0):
-              cmd = ["xcrun", "simctl", *args]
-              for attempt in range(retries + 1):
-                  print("+", " ".join(cmd), flush=True)
-                  try:
-                      result = subprocess.run(cmd, check=False, timeout=seconds,
-                                              text=True, stdout=subprocess.PIPE,
-                                              stderr=subprocess.STDOUT)
-                  except subprocess.TimeoutExpired:
-                      print(f"::warning::Timed out after {seconds}s: {' '.join(cmd)} "
-                            f"(attempt {attempt + 1}/{retries + 1})", flush=True)
-                      if attempt < retries:
-                          time.sleep(10)
-                          continue
-                      print("::error::CoreSimulator did not respond to simctl.", flush=True)
-                      raise SystemExit(1)
-                  if result.stdout.strip():
-                      print(result.stdout, flush=True)
-                  print(f"simctl exit code: {result.returncode}", flush=True)
-                  if check and result.returncode != 0:
-                      print(f"::error::simctl command failed: {' '.join(cmd)}", flush=True)
-                      raise SystemExit(result.returncode)
-                  return result
-
-          # The preceding workflow step already discovered this available iPad
-          # and Xcode successfully built for its simulator destination. Avoid
-          # a second, redundant runtime-list request that can stall CoreSimulator.
-          print(f"Using previously validated iPad simulator: {udid}", flush=True)
-
-          # Boot the selected iPad directly through CoreSimulator, without a GUI.
-          # simctl bootstatus waits for the actual boot-complete signal and is
-          # bounded to five minutes; avoid repeatedly querying the device list.
-          run(["boot", udid], 30, check=False)
-          run(["bootstatus", udid, "-b"], 300)
-
-          print("Simulator boot completed successfully.", flush=True)
-
-          # Give SpringBoard time to finish its first-launch setup.
-          time.sleep(25)
-          run(["status_bar", udid, "override", "--time", "9:41",
-               "--dataNetwork", "wifi", "--wifiMode", "active", "--wifiBars", "3",
-               "--cellularMode", "active", "--cellularBars", "4",
-               "--batteryState", "charged", "--batteryLevel", "100"], 45)
-          run(["install", udid, app], 240)
-
-          launched = False
-          for attempt in range(1, 4):
-              result = run(["launch", udid, "com.danat.fitnesspro"], 90, check=False)
-              if result.returncode == 0:
-                  launched = True
-                  print(result.stdout, flush=True)
-                  break
-              print(f"App launch attempt {attempt} failed: {result.stdout}", flush=True)
-              time.sleep(10)
-          if not launched:
-              run(["list", "devices"], 30, check=False)
-              run(["spawn", udid, "log", "show", "--last", "3m", "--style", "compact",
-                   "--predicate", 'process == "Fitness Pro"'], 45, check=False)
-              print("::error::Fitness Pro could not be launched in the iPad simulator.")
-              raise SystemExit(1)
-
-          time.sleep(20)
-          captured = False
-          for attempt in range(1, 4):
-              result = run(["io", udid, "screenshot", screenshot], 90, check=False)
-              if result.returncode == 0:
-                  captured = True
-                  break
-              print(f"Screenshot attempt {attempt} failed: {result.stdout}", flush=True)
-              time.sleep(5)
-          if not captured:
-              print("::error::Simulator did not provide a screenshot after 3 attempts.")
-              raise SystemExit(1)
-
-          dims = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", screenshot],
-                                check=True, text=True, stdout=subprocess.PIPE).stdout
-          print(dims, flush=True)
-          values = {}
-          for line in dims.splitlines():
-              if "pixelWidth:" in line: values["width"] = line.split(":")[-1].strip()
-              if "pixelHeight:" in line: values["height"] = line.split(":")[-1].strip()
-          if values != {"width": "2064", "height": "2752"}:
-              print(f"::error::Expected 2064x2752 for the 13-inch iPad screenshot, got {values}.")
-              raise SystemExit(1)
+      - name: Prepare bounded simctl command helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/run-simctl.py" <<'PY'
+          import subprocess, sys
+          seconds = int(sys.argv[1])
+          allow_failure = sys.argv[2] == "allow-failure"
+          args = sys.argv[3:]
+          cmd = ["xcrun", "simctl", *args]
+          print("+ " + " ".join(cmd), flush=True)
+          try:
+              result = subprocess.run(cmd, text=True, stdout=subprocess.PIPE,
+                                      stderr=subprocess.STDOUT, timeout=seconds)
+              if result.stdout:
+                  print(result.stdout, end="", flush=True)
+              print(f"simctl exit code: {result.returncode}", flush=True)
+              if result.returncode and not allow_failure:
+                  raise SystemExit(result.returncode)
+          except subprocess.TimeoutExpired as exc:
+              output = exc.stdout or b""
+              if isinstance(output, bytes):
+                  output = output.decode("utf-8", errors="replace")
+              if output:
+                  print(output, end="", flush=True)
+              print(f"::error::Timed out after {seconds}s: {' '.join(cmd)}", flush=True)
+              raise SystemExit(124)
           PY
+          python3 -m py_compile "$RUNNER_TEMP/run-simctl.py"
+
+      - name: Boot iPad simulator
+        shell: bash
+        env:
+          SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          set -euo pipefail
+          echo "Booting simulator $SIMULATOR_UDID"
+          python3 "$RUNNER_TEMP/run-simctl.py" 30 allow-failure boot "$SIMULATOR_UDID"
+          python3 "$RUNNER_TEMP/run-simctl.py" 300 required bootstatus "$SIMULATOR_UDID" -b
+          echo "Simulator boot completed."
+
+      - name: Configure simulator and install Fitness Pro
+        shell: bash
+        env:
+          SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
+          APP_PATH: ${{ steps.app.outputs.app_path }}
+        run: |
+          set -euo pipefail
+          python3 "$RUNNER_TEMP/run-simctl.py" 45 required status_bar "$SIMULATOR_UDID" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+          python3 "$RUNNER_TEMP/run-simctl.py" 240 required install "$SIMULATOR_UDID" "$APP_PATH"
+
+      - name: Launch Fitness Pro on iPad
+        shell: bash
+        env:
+          SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "App launch attempt $attempt of 3"
+            if python3 "$RUNNER_TEMP/run-simctl.py" 90 required launch "$SIMULATOR_UDID" com.danat.fitnesspro; then
+              sleep 20
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then sleep 10; fi
+          done
+          echo "Collecting simulator state and Fitness Pro process logs..."
+          python3 "$RUNNER_TEMP/run-simctl.py" 30 allow-failure list devices
+          python3 "$RUNNER_TEMP/run-simctl.py" 45 allow-failure spawn "$SIMULATOR_UDID" log show --last 3m --style compact --predicate 'process == "Fitness Pro"'
+          echo "::error::Fitness Pro could not be launched in the iPad simulator."
+          exit 1
+
+      - name: Capture and verify 13-inch iPad screenshot
+        shell: bash
+        env:
+          SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          set -euo pipefail
+          SCREENSHOT_DIR="$RUNNER_TEMP/FitnessPro-iPad-Screenshots"
+          SCREENSHOT="$SCREENSHOT_DIR/Fitness-Pro-iPad-13-inch.png"
+          mkdir -p "$SCREENSHOT_DIR"
+          python3 "$RUNNER_TEMP/run-simctl.py" 90 required io "$SIMULATOR_UDID" screenshot "$SCREENSHOT"
+          sips -g pixelWidth -g pixelHeight "$SCREENSHOT"
+          WIDTH="$(sips -g pixelWidth "$SCREENSHOT" | awk '/pixelWidth:/ {print $2}')"
+          HEIGHT="$(sips -g pixelHeight "$SCREENSHOT" | awk '/pixelHeight:/ {print $2}')"
+          if [ "$WIDTH" != "2064" ] || [ "$HEIGHT" != "2752" ]; then
+            echo "::error::Expected 2064x2752, got ${WIDTH}x${HEIGHT}."
+            exit 1
+          fi
+          echo "Screenshot verified: ${WIDTH}x${HEIGHT}"
 
       - name: Upload iPad screenshot artifact
         uses: actions/upload-artifact@v4
