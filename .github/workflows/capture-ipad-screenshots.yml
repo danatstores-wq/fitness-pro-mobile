@@ -210,7 +210,10 @@ jobs:
           xcrun simctl install "$UDID" "$APP_PATH"
 
           # Maestro navigates the real app UI and captures each screen separately.
-          maestro --device "$UDID" test .maestro/flows/ipad-appstore-screenshots.yaml
+          maestro --device "$UDID" test \
+            --debug-output "$RUNNER_TEMP/maestro-debug" \
+            --flatten-debug-output \
+            .maestro/flows/ipad-appstore-screenshots.yaml
 
           # Maestro writes takeScreenshot outputs into its test artifact directory.
           for name in 01-dashboard 02-activity 03-progress 04-profile 05-food-diary; do
@@ -241,11 +244,11 @@ jobs:
           echo "All five 2064x2752 iPad screenshots captured and verified."
 
       - name: Upload Maestro debug output
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: maestro-debug
-          path: ~/.maestro/tests
+          path: ${{ runner.temp }}/maestro-debug
           if-no-files-found: warn
           retention-days: 3
 
