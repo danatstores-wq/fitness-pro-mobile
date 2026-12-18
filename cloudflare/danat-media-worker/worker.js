@@ -4,9 +4,13 @@
  * R2 binding required:
  *   DANAT_ADVERTISING -> the danat-advertising R2 bucket
  *
- * Current app registration:
+ * App registrations:
  *   fitness-pro -> Firebase project fitness-pro-by-danat
  *                -> admin danatstores@gmail.com
+ *   danat-build -> Firebase project danat-build
+ *                -> admin danatstores@gmail.com
+ *
+ * Each app uses a separate R2 object-key prefix and campaign manifest.
  *
  * Public media:
  *   GET  /media/{appId}/{objectKey}
