@@ -13,7 +13,6 @@ appId: com.danat.fitnesspro
 - takeScreenshot: ".maestro/screenshots/01-dashboard"
 - tapOn:
     text: "Activity"
-    waitUntilVisible: true
 - waitForAnimationToEnd
 - takeScreenshot: ".maestro/screenshots/02-activity"
 - tapOn:
