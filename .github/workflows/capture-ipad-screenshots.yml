@@ -152,31 +152,12 @@ jobs:
           print(f"Using previously validated iPad simulator: {udid}", flush=True)
 
           # Boot the selected iPad directly through CoreSimulator, without a GUI.
-          run(["boot", udid], 120, check=False, retries=2)
+          # simctl bootstatus waits for the actual boot-complete signal and is
+          # bounded to five minutes; avoid repeatedly querying the device list.
+          run(["boot", udid], 30, check=False)
+          run(["bootstatus", udid, "-b"], 300)
 
-          # CoreSimulator can be slow to initialize on hosted runners. Retry
-          # transient simctl list timeouts rather than aborting on the first one.
-          booted = False
-          for attempt in range(1, 61):
-              result = run(["list", "devices", "available", "-j"], 45, retries=2)
-              try:
-                  devices = json.loads(result.stdout).get("devices", {})
-                  booted = any(d.get("udid") == udid and d.get("state") == "Booted"
-                               for group in devices.values() for d in group)
-              except (ValueError, AttributeError):
-                  booted = False
-              if booted:
-                  print(f"Simulator is Booted (poll {attempt}).", flush=True)
-                  break
-              time.sleep(10)
-          if not booted:
-              print("::group::CoreSimulator diagnostics", flush=True)
-              subprocess.run(["xcrun", "simctl", "list", "devices"], timeout=45, check=False)
-              subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/com.apple.CoreSimulator.CoreSimulatorService"],
-                             timeout=30, check=False)
-              print("::endgroup::", flush=True)
-              print("::error::iPad simulator did not reach Booted state within 10 minutes.")
-              raise SystemExit(1)
+          print("Simulator boot completed successfully.", flush=True)
 
           # Give SpringBoard time to finish its first-launch setup.
           time.sleep(25)
