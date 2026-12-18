@@ -220,7 +220,11 @@ jobs:
 
           def fresh_simulator():
               """Restart CoreSimulator and boot a clean simulator."""
-              simctl(["shutdown", "all"], 60)
+              if simctl(["shutdown", "all"], 60) is None:
+                  print("::error::CoreSimulator is wedged (shutdown hung). Retrying "
+                        "inside this VM cannot fix it; re-run the job on a fresh runner.",
+                        flush=True)
+                  sys.exit(1)
               sh(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], 15)
               time.sleep(10)
               simctl(["erase", UDID], 90)
@@ -239,16 +243,8 @@ jobs:
               if simctl(["install", UDID, APP], 180) != 0:
                   return False
 
-              rc = simctl(["status_bar", UDID, "override", "--time", "9:41",
-                           "--dataNetwork", "wifi", "--wifiMode", "active",
-                           "--wifiBars", "3", "--cellularMode", "active",
-                           "--cellularBars", "4", "--batteryState", "charged",
-                           "--batteryLevel", "100"], 45)
-              if rc is None and n < MAX_ATTEMPTS:
-                  return False  # a hang here means an unhealthy simulator: retry
-              if rc is None:
-                  print("::warning::Status bar override hung; continuing without it.",
-                        flush=True)
+              # The status_bar override (9:41 clock) is intentionally skipped:
+              # it repeatedly wedges CoreSimulator on hosted runners.
 
               if simctl(["launch", UDID, BUNDLE], 90) != 0:
                   return False
