@@ -101,7 +101,7 @@ function calculate(profile: Profile) {
 
 function FitnessProApp() {
   const { width: windowWidth } = useWindowDimensions();
-  const isTabletLayout = windowWidth >= 768;
+  const isTabletLayout = Platform.OS === "ios" && windowWidth >= 768;
   const [language, setLanguage] = useState<Language>("en");
   const [showWelcome, setShowWelcome] = useState(true);
   const [launchCampaigns, setLaunchCampaigns] = useState<LaunchCampaign[]>([]);
