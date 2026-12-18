@@ -4,7 +4,7 @@ import { addWeightMeasurement, clearPersonalData, getWeightMeasurements, updateW
 import type { ImportedFoodRecord, FoodRecord } from "./src/storage/database";
 import {
   StatusBar, StyleSheet, Text, View, ScrollView, Image, ImageBackground,
-  Pressable, TextInput, KeyboardAvoidingView, Platform, Alert, Modal, Linking
+  Pressable, TextInput, KeyboardAvoidingView, Platform, Alert, Modal, Linking, useWindowDimensions
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -100,6 +100,8 @@ function calculate(profile: Profile) {
 }
 
 function FitnessProApp() {
+  const { width: windowWidth } = useWindowDimensions();
+  const isTabletLayout = windowWidth >= 768;
   const [language, setLanguage] = useState<Language>("en");
   const [showWelcome, setShowWelcome] = useState(true);
   const [launchCampaigns, setLaunchCampaigns] = useState<LaunchCampaign[]>([]);
@@ -527,7 +529,7 @@ function FitnessProApp() {
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
-      <View style={styles.appFrame}>
+      <View style={[styles.appFrame, isTabletLayout && styles.tabletAppFrame]}>
       <Image source={require("./assets/images/background.jpg")} style={styles.appBackgroundImage} resizeMode="cover" />
       <Modal visible={launchCampaignVisible && Boolean(launchCampaign)} animationType="fade" presentationStyle="fullScreen" onRequestClose={skipLaunchCampaign}>
         <View style={{ flex:  1, backgroundColor: "#06182B", justifyContent: "center" }}>
@@ -1128,6 +1130,7 @@ const styles = StyleSheet.create({
   splashFooterText: { color: "#17324D", fontSize: 9, fontWeight: "800", letterSpacing: 2.2 },
   safe: { flex: 1, backgroundColor: "#EAF3FC", alignItems: "center" },
   appFrame: { flex: 1, width: "100%", maxWidth: 480, alignSelf: "center", backgroundColor: BG, borderLeftWidth: 1, borderRightWidth: 1, borderColor: "#D5E4F2" },
+  tabletAppFrame: { maxWidth: 1180, borderLeftWidth: 0, borderRightWidth: 0 },
   header: { paddingHorizontal: 23, paddingTop: 13, paddingBottom: 16, backgroundColor: "rgba(255,255,255,0.94)", borderBottomWidth: 1, borderBottomColor: "#D5E4F2" },
   brand: { flexDirection: "row", alignItems: "center", gap: 13 },
   rowReverse: { flexDirection: "row-reverse" },
