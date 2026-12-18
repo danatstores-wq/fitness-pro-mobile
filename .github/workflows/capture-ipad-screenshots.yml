@@ -213,7 +213,7 @@ jobs:
 
           # Maestro navigates the real app UI and captures each screen separately.
           # Hard-kill the test after 15 minutes while preserving debug output.
-          perl -e 'alarm 300; exec @ARGV' maestro --device "$UDID" test \
+          perl -e 'alarm 900; exec @ARGV' maestro --device "$UDID" test \
             --test-output-dir "$RUNNER_TEMP/maestro-test-output" \
             --debug-output "$RUNNER_TEMP/maestro-debug" \
             --flatten-debug-output \
