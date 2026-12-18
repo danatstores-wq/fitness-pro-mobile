@@ -4,13 +4,9 @@
  * R2 binding required:
  *   DANAT_ADVERTISING -> the danat-advertising R2 bucket
  *
- * App registrations:
+ * Current app registration:
  *   fitness-pro -> Firebase project fitness-pro-by-danat
  *                -> admin danatstores@gmail.com
- *   danat-build -> Firebase project danat-build
- *                -> admin danatstores@gmail.com
- *
- * Each app uses a separate R2 object-key prefix and campaign manifest.
  *
  * Public media:
  *   GET  /media/{appId}/{objectKey}
@@ -32,11 +28,10 @@ const APP_REGISTRY = Object.freeze({
     adminEmails: ["danatstores@gmail.com"],
     allowedOrigins: ["https://danatstores-wq.github.io"],
   },
-  "danat-build": {
-    firebaseProjectId: "danat-build",
-    adminEmails: ["danatstores@gmail.com"],
-    allowedOrigins: ["https://danatstores-wq.github.io"],
-  },
+
+  // Register future apps here with their own Firebase project ID,
+  // administrator email allowlist, and allowed web origins.
+  // Do not add another app until its project and admin account are confirmed.
 });
 
 const IMAGE_TYPES = new Set([
@@ -369,80 +364,7 @@ async function readCampaignManifest(env, appId) {
   return manifest;
 }
 
-const DANAT_BUILD_COUNTRIES = new Set(["LB", "AE", "SA", "QA", "KW", "OM", "BH", "EG", "IQ"]);
-
-function validateDanatBuildCampaignManifest(input, request, appId) {
-  if (!input || typeof input !== "object" || input.version !== 1 || !Array.isArray(input.campaigns)) {
-    return { error: "Manifest must contain version 1 and a campaigns array" };
-  }
-  if (input.campaigns.length > 100) return { error: "A maximum of 100 campaigns is allowed" };
-
-  const seen = new Set();
-  const campaigns = [];
-  const workerOrigin = new URL(request.url).origin;
-
-  for (const item of input.campaigns) {
-    if (!item || typeof item !== "object") return { error: "Invalid campaign entry" };
-    const id = typeof item.id === "string" ? item.id : "";
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || seen.has(id)) {
-      return { error: "Campaign IDs must be unique and contain only letters, numbers, _ or -" };
-    }
-    seen.add(id);
-
-    if (!DANAT_BUILD_COUNTRIES.has(item.countryCode)) {
-      return { error: "Campaign countryCode must be one of LB, AE, SA, QA, KW, OM, BH, EG or IQ" };
-    }
-    if (typeof item.advertiserName !== "string" || !item.advertiserName.trim() || item.advertiserName.length > 120) {
-      return { error: "A valid advertiserName is required (maximum 120 characters)" };
-    }
-    if (item.mediaType !== "image") return { error: "Danat Build sponsored campaigns must use image media" };
-
-    let media;
-    try { media = new URL(item.mediaUrl); } catch { return { error: "Campaign mediaUrl is invalid" }; }
-    if (media.origin !== workerOrigin || !getObjectKey(media.pathname, "/media/" + appId + "/")) {
-      return { error: "Campaign media must be hosted in this app's R2 media path" };
-    }
-
-    let destination;
-    try { destination = new URL(item.destinationUrl); } catch { return { error: "Campaign destinationUrl is invalid" }; }
-    if (destination.protocol !== "https:") return { error: "Campaign destination links must use HTTPS" };
-
-    const startsAt = Date.parse(item.startsAt);
-    const endsAt = Date.parse(item.endsAt);
-    if (typeof item.startsAt !== "string" || typeof item.endsAt !== "string" ||
-        !Number.isFinite(startsAt) || !Number.isFinite(endsAt) || startsAt > endsAt) {
-      return { error: "Campaign start and end dates must be valid, with start before end" };
-    }
-    if (item.status !== "active" && item.status !== "paused") {
-      return { error: "Campaign status must be active or paused" };
-    }
-
-    const duration = Number(item.displayDurationSeconds);
-    if (!Number.isInteger(duration) || duration < 1 || duration > 300) {
-      return { error: "displayDurationSeconds must be a whole number from 1 to 300" };
-    }
-
-    campaigns.push({
-      id,
-      countryCode: item.countryCode,
-      advertiserName: item.advertiserName.trim(),
-      mediaType: "image",
-      mediaUrl: media.toString(),
-      destinationUrl: destination.toString(),
-      startsAt: new Date(startsAt).toISOString(),
-      endsAt: new Date(endsAt).toISOString(),
-      status: item.status,
-      displayDurationSeconds: duration,
-    });
-  }
-
-  return { manifest: { version: 1, updatedAt: new Date().toISOString(), campaigns } };
-}
-
 function validateCampaignManifest(input, request, appId) {
-  if (appId === "danat-build") {
-    return validateDanatBuildCampaignManifest(input, request, appId);
-  }
   if (!input || typeof input !== "object" || input.version !== 1 || !Array.isArray(input.campaigns)) {
     return { error: "Manifest must contain version 1 and a campaigns array" };
   }
@@ -535,16 +457,9 @@ async function handleCampaigns(request, env, appId, app, adminMode) {
     if (adminMode) return json(manifest);
 
     const now = Date.now();
-    const requestedCountry = appId === "danat-build"
-      ? new URL(request.url).searchParams.get("country")
-      : null;
-    if (appId === "danat-build" && requestedCountry && !DANAT_BUILD_COUNTRIES.has(requestedCountry)) {
-      return json({ error: "Unsupported country code" }, 400);
-    }
     const activeCampaigns = manifest.campaigns.filter((campaign) =>
       campaign && campaign.status === "active" &&
-      Date.parse(campaign.startsAt) <= now && Date.parse(campaign.endsAt) >= now &&
-      (!requestedCountry || campaign.countryCode === requestedCountry)
+      Date.parse(campaign.startsAt) <= now && Date.parse(campaign.endsAt) >= now
     );
     return json({ version: 1, campaigns: activeCampaigns }, 200, {
       "Cache-Control": "public, max-age=60",
