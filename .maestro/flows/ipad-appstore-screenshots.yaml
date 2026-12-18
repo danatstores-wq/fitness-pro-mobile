@@ -4,13 +4,13 @@ appId: com.danat.fitnesspro
     clearState: false
 - waitForAnimationToEnd:
     timeout: 10000
-- extendedWaitUntil:
-    visible: "Dashboard"
-    timeout: 30000
-- takeScreenshot: "01-dashboard"
 - tapOn:
     text: "Skip and continue to app"
     optional: true
+- extendedWaitUntil:
+    visible: "Be Stronger"
+    timeout: 30000
+- takeScreenshot: "01-dashboard"
 - tapOn:
     text: "Activity"
     waitUntilVisible: true
