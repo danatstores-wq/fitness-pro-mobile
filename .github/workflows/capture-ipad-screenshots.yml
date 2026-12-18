@@ -208,7 +208,7 @@ jobs:
 
           # Maestro writes takeScreenshot outputs into its test artifact directory.
           for name in 01-dashboard 02-activity 03-progress 04-profile 05-food-diary; do
-            source_file="$(find "$HOME/.maestro" "$RUNNER_TEMP" -type f -name "$name.png" -print -quit 2>/dev/null || true)"
+            source_file="$GITHUB_WORKSPACE/.maestro/screenshots/$name.png"
             if [ -z "$source_file" ]; then
               echo "::error::Maestro did not produce $name.png"
               find "$HOME/.maestro" "$RUNNER_TEMP" -type f -name '*.png' -print 2>/dev/null | head -50 || true
