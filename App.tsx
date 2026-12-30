@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import { addWeightMeasurement, clearPersonalData, getWeightMeasurements, updateWeightMeasurement, clearWeightMeasurements, getDailyMealFoods, nutritionForQuantity, loadProfile, saveProfile as saveProfileToDatabase, ensureFoundationFoodsImported, ensureFnddsFoodsImported, getProfilePhotoDataUri, saveProfilePhotoDataUri, deleteProfilePhoto } from "./src/storage/database";
 import type { ImportedFoodRecord, FoodRecord } from "./src/storage/database";
@@ -22,6 +23,7 @@ import { firebaseAuthConfigured, observeAuthState, registerWithEmail, resendVeri
 import AdBanner from "./src/ads/AdBanner";
 import useAds from "./src/ads/useAds";
 import CampaignsScreen from "./src/ads/CampaignsScreen";
+import FirstRunTutorial from "./src/components/FirstRunTutorial";
 
 type Tab = "dashboard" | "diary" | "progress" | "weight" | "activity" | "goals" | "challenges" | "profile" | "contact" | "advertising";
 type LaunchCampaign = { id: string; title: Record<Language, string>; description?: Record<Language, string>; mediaType: "image" | "video"; mediaUrl: string; destinationUrl?: string; startsAt: string; endsAt: string; status: "active" | "paused" };
@@ -104,6 +106,8 @@ function FitnessProApp() {
   const isTabletLayout = Platform.OS === "ios" && windowWidth >= 768;
   const [language, setLanguage] = useState<Language>("en");
   const [showWelcome, setShowWelcome] = useState(true);
+  const [tutorialReady, setTutorialReady] = useState(false);
+  const [tutorialVisible, setTutorialVisible] = useState(false);
   const [launchCampaigns, setLaunchCampaigns] = useState<LaunchCampaign[]>([]);
   const [launchCampaignIndex, setLaunchCampaignIndex] = useState(0);
   const [launchCampaignVisible, setLaunchCampaignVisible] = useState(false);
@@ -179,6 +183,29 @@ function FitnessProApp() {
   const [profilePhotoUri, setProfilePhotoUri] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem("@fitness-pro/first-run-tutorial-completed")
+      .then(() => { if (active) setTutorialReady(true); })
+      .catch(error => { console.warn("Could not read tutorial preference", error); if (active) setTutorialReady(true); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!tutorialReady || showWelcome || !hydrated || launchCampaignVisible) return;
+    let active = true;
+    AsyncStorage.getItem("@fitness-pro/first-run-tutorial-completed")
+      .then(value => { if (active && value !== "yes") setTutorialVisible(true); })
+      .catch(error => console.warn("Could not check first-run tutorial", error));
+    return () => { active = false; };
+  }, [tutorialReady, showWelcome, hydrated, launchCampaignVisible]);
+
+  const finishTutorial = async () => {
+    setTutorialVisible(false);
+    try { await AsyncStorage.setItem("@fitness-pro/first-run-tutorial-completed", "yes"); }
+    catch (error) { console.warn("Could not save tutorial completion", error); }
+  };
   const [storageError, setStorageError] = useState<string | null>(null);
   const [webStorageReady, setWebStorageReady] = useState(Platform.OS !== "web");
   const [weightLog, setWeightLog] = useState<{ id: number; recorded_at: string; weight_kg: number }[]>([]);
@@ -529,6 +556,7 @@ function FitnessProApp() {
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
+      <FirstRunTutorial visible={tutorialVisible} language={language} onFinish={finishTutorial} />
       <View style={[styles.appFrame, isTabletLayout && styles.tabletAppFrame]}>
       <Image source={require("./assets/images/background.jpg")} style={[styles.appBackgroundImage, isTabletLayout && styles.tabletAppBackgroundImage]} resizeMode={isTabletLayout || isWebPlatform ? "contain" : "cover"} />
       <Modal visible={launchCampaignVisible && Boolean(launchCampaign)} animationType="fade" presentationStyle="fullScreen" onRequestClose={skipLaunchCampaign}>
@@ -573,6 +601,7 @@ function FitnessProApp() {
         <Text style={styles.dashboardBrandSubtitle}>BY DANAT</Text>
       </View>
       <Pressable onPress={()=>setShowLanguageMenu(value=>!value)} style={styles.dashboardSettings} accessibilityRole="button" accessibilityLabel="Change language"><Ionicons name="settings-outline" size={24} color="#FFFFFF"/></Pressable>
+      <Pressable onPress={()=>{setTutorialVisible(true);setShowLanguageMenu(false);}} style={styles.dashboardSettings} accessibilityRole="button" accessibilityLabel={language==="ar"?"شرح التطبيق":language==="fr"?"Guide de l’application":"App tutorial"}><Ionicons name="help-circle-outline" size={23} color="#FFFFFF"/></Pressable>
       {authUser && <Pressable onPress={confirmSignOut} style={styles.dashboardSettings} accessibilityRole="button" accessibilityLabel="Sign out"><Ionicons name="log-out-outline" size={22} color="#FFD400"/></Pressable>}
     </View>
     {showLanguageMenu && <View style={styles.dashboardLanguageMenu}><LanguageChoices language={language} onChange={code=>{setLanguage(code);setShowLanguageMenu(false);}} /></View>}
